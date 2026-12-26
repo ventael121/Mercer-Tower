@@ -1,0 +1,3050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Mercer Tower — Ultra-Detail 3D Survival Horror</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #060709; color: #e8e6e1;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    touch-action: none;
+  }
+  #game-wrap { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #040507; }
+  canvas#game-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+
+  #film-grain {
+    position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: 0.055;
+    background-image: radial-gradient(rgba(255,255,255,0.22) 1px, transparent 0), radial-gradient(rgba(0,0,0,0.45) 1px, transparent 0);
+    background-size: 4px 4px; background-position: 0 0, 2px 2px; mix-blend-mode: overlay;
+  }
+  #vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 4;
+    background: radial-gradient(circle at 50% 50%, transparent 48%, rgba(2,3,5,0.78) 100%);
+  }
+  #damage-flash {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(circle at 50% 50%, rgba(165,12,12,0.14) 0%, rgba(145,0,0,0.62) 100%);
+    opacity: 0; transition: opacity 0.12s ease-out;
+  }
+  #floor-fade {
+    position: absolute; inset: 0; pointer-events: none; z-index: 28;
+    background: #040507; opacity: 0; transition: opacity 0.35s ease;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+  }
+  #floor-fade.active { opacity: 1; }
+  #floor-fade-title {
+    font-family: 'Playfair Display', Georgia, serif; font-size: clamp(22px, 3vw, 34px);
+    letter-spacing: 0.14em; color: #e6e0d4; text-transform: uppercase;
+  }
+  #floor-fade-sub {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.22em; color: #9c8f7a; text-transform: uppercase;
+  }
+
+  #reticle {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    pointer-events: none; z-index: 8; width: 32px; height: 32px; display: none;
+  }
+  #reticle .dot {
+    position: absolute; left: 50%; top: 50%; width: 4px; height: 4px;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    background: #ff2b2b; box-shadow: 0 0 8px #ff2b2b, 0 0 14px rgba(255,43,43,0.8);
+  }
+  #reticle .ring {
+    position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    border: 1px solid rgba(255, 65, 65, 0.54);
+    transition: width 0.1s ease, height 0.1s ease, border-color 0.1s ease;
+  }
+  #reticle.aiming .ring { width: 12px; height: 12px; border-color: rgba(255, 45, 45, 0.94); }
+  #reticle.spread .ring { width: 34px; height: 34px; border-color: rgba(255, 170, 70, 0.9); }
+
+  #hitmarker {
+    position: absolute; left: 50%; top: 50%; width: 20px; height: 20px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    pointer-events: none; z-index: 9; opacity: 0; transition: opacity 0.08s ease;
+  }
+  #hitmarker::before, #hitmarker::after { content: ''; position: absolute; background: #fff; }
+  #hitmarker::before { left: 9px; top: 0; width: 2px; height: 20px; }
+  #hitmarker::after { left: 0; top: 9px; width: 20px; height: 2px; }
+  #hitmarker.headshot::before, #hitmarker.headshot::after { background: #ff3535; box-shadow: 0 0 6px #ff3535; }
+
+  /* HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; display: none; }
+  .hud-card {
+    background: rgba(9, 10, 14, 0.74); border: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(6px); border-radius: 6px;
+  }
+  #hud-top-left { position: absolute; top: 14px; left: 16px; padding: 9px 13px; max-width: 295px; }
+  #hud-floor {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; font-weight: 600;
+    letter-spacing: 0.13em; color: #f1e6d2; text-transform: uppercase;
+  }
+  #hud-objective { font-size: 11px; color: #b8afa2; margin-top: 3px; line-height: 1.35; }
+  #hud-keycards { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .key-badge {
+    font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; padding: 2px 6px; border-radius: 3px;
+    background: rgba(212, 162, 68, 0.2); border: 1px solid rgba(212, 162, 68, 0.5);
+    color: #f3ce7a; text-transform: uppercase; letter-spacing: 0.08em;
+  }
+
+  #hud-top-right {
+    position: absolute; top: 14px; right: 16px; display: flex; gap: 6px; align-items: center;
+    pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 54vw;
+  }
+  .hud-btn {
+    background: rgba(9, 10, 14, 0.76); border: 1px solid rgba(255,255,255,0.16);
+    color: #dad4ca; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px;
+    padding: 6px 10px; border-radius: 5px; cursor: pointer; letter-spacing: 0.07em;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .hud-btn:hover { background: rgba(34, 36, 44, 0.92); border-color: rgba(255,255,255,0.34); }
+  .hud-btn.active-toggle { border-color: rgba(230, 198, 126, 0.65); color: #f6dc9b; background: rgba(58, 46, 22, 0.6); }
+
+  #hud-bottom-left { position: absolute; bottom: 16px; left: 16px; padding: 9px 13px; min-width: 158px; }
+  #hp-header {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.14em; margin-bottom: 5px;
+  }
+  #hp-status { color: #54c986; font-weight: 600; }
+  #hp-bar-bg { width: 138px; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; }
+  #hp-bar-fill { width: 100%; height: 100%; background: #48b878; transition: width 0.2s ease, background 0.2s ease; }
+
+  #hud-bottom-right { position: absolute; bottom: 16px; right: 16px; padding: 9px 14px; text-align: right; min-width: 164px; }
+  #weapon-name { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.15em; color: #b8afa2; text-transform: uppercase; }
+  #ammo-display { font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 600; color: #f4efe6; line-height: 1.1; margin-top: 2px; }
+  #ammo-display span.reserve { font-size: 14px; color: #8c867c; }
+  #hud-gear { font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; color: #958f85; margin-top: 4px; letter-spacing: 0.06em; }
+
+  #interact-prompt {
+    position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%);
+    padding: 8px 15px; border-radius: 5px; background: rgba(10, 11, 14, 0.88);
+    border: 1px solid rgba(242, 224, 180, 0.42); font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px; color: #f5e6c8; letter-spacing: 0.08em; display: none; z-index: 12; pointer-events: none; white-space: nowrap;
+  }
+  #interact-prompt kbd {
+    display: inline-block; padding: 1px 6px; margin-right: 6px;
+    background: rgba(242, 224, 180, 0.2); border: 1px solid rgba(242, 224, 180, 0.6);
+    border-radius: 3px; color: #fff; font-weight: 600;
+  }
+
+  #toast {
+    position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 4px; background: rgba(12, 13, 17, 0.9);
+    border: 1px solid rgba(255,255,255,0.18); font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px; color: #ebe4d5; letter-spacing: 0.08em; opacity: 0;
+    transition: opacity 0.25s ease; pointer-events: none; z-index: 15; text-align: center; max-width: 86vw;
+  }
+  #toast.show { opacity: 1; }
+
+  #lock-hint {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: rgba(220,214,202,0.56);
+    letter-spacing: 0.08em; pointer-events: none; z-index: 10; text-align: center;
+  }
+
+  /* Dual Touch Joysticks */
+  #touch-controls { position: absolute; inset: 0; pointer-events: none; z-index: 14; display: none; }
+  #touch-controls.enabled { display: block; }
+  body.touch-active #hud-bottom-left { bottom: auto; top: 82px; left: 16px; min-width: 136px; padding: 7px 10px; }
+  body.touch-active #hud-bottom-right { bottom: auto; top: 58px; right: 16px; min-width: 138px; padding: 7px 11px; }
+  body.touch-active #lock-hint { display: none; }
+  body.touch-active #interact-prompt { bottom: 172px; }
+
+  .joy-zone {
+    position: absolute; bottom: 26px; width: 138px; height: 138px;
+    pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center;
+  }
+  #joy-left-zone { left: 22px; }
+  #joy-right-zone { right: 22px; }
+  .joy-base {
+    position: relative; width: 118px; height: 118px; border-radius: 50%;
+    background: rgba(12, 14, 18, 0.42); border: 2px solid rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 0 18px rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center;
+  }
+  #joy-right-base { border-color: rgba(255, 92, 82, 0.42); }
+  .joy-base::after {
+    content: attr(data-label); position: absolute; bottom: -18px;
+    font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: 0.14em;
+    color: rgba(235, 228, 214, 0.62); text-transform: uppercase; white-space: nowrap;
+  }
+  .joy-knob {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, rgba(235,230,220,0.68), rgba(110,115,124,0.48));
+    border: 1px solid rgba(255,255,255,0.45); transform: translate(0px, 0px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5); pointer-events: none;
+  }
+  #joy-right-knob {
+    background: radial-gradient(circle at 35% 35%, rgba(255,140,128,0.78), rgba(145,42,36,0.56));
+    border-color: rgba(255,120,110,0.62);
+  }
+  @keyframes firePulse {
+    0%   { transform: scale(1);   box-shadow: 0 0 0 0 rgba(255, 65, 55, 0.85), inset 0 0 18px rgba(255, 65, 55, 0.5); }
+    100% { transform: scale(1.26); box-shadow: 0 0 0 18px rgba(255, 65, 55, 0), inset 0 0 8px rgba(255, 65, 55, 0); }
+  }
+  .joy-pulse { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; border: 2px solid rgba(255, 70, 58, 0.0); }
+  .joy-pulse.active { border-color: rgba(255, 70, 58, 0.9); animation: firePulse 0.28s ease-out forwards; }
+
+  #touch-pills {
+    position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+    display: flex; gap: 7px; flex-wrap: wrap; justify-content: center;
+    max-width: calc(100vw - 340px); pointer-events: auto;
+  }
+  .touch-pill {
+    padding: 8px 11px; border-radius: 999px; background: rgba(10, 12, 16, 0.68);
+    border: 1px solid rgba(255,255,255,0.22); color: #efe8db;
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
+    letter-spacing: 0.08em; cursor: pointer; touch-action: manipulation; backdrop-filter: blur(4px);
+  }
+  .touch-pill:active { background: rgba(200, 175, 120, 0.35); border-color: rgba(242,224,180,0.7); }
+  .touch-pill.pill-use { border-color: rgba(242,224,180,0.52); color: #f6e4bc; }
+
+  @media (max-width: 640px) {
+    .joy-zone { width: 122px; height: 122px; bottom: 22px; }
+    #joy-left-zone { left: 10px; } #joy-right-zone { right: 10px; }
+    .joy-base { width: 106px; height: 106px; } .joy-knob { width: 44px; height: 44px; }
+    #touch-pills { bottom: 158px; max-width: 96vw; gap: 6px; }
+    .touch-pill { padding: 7px 10px; font-size: 9.5px; }
+    body.touch-active #interact-prompt { bottom: 204px; }
+    .notes-log-body { grid-template-columns: 1fr; grid-template-rows: 140px 1fr; }
+    #notes-list { border-right: none; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    #lock-hint { display: none; } #hp-bar-bg { width: 112px; }
+  }
+
+  /* Overlays */
+  .overlay {
+    position: absolute; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+    background: rgba(4, 5, 7, 0.78); backdrop-filter: blur(5px); padding: 20px;
+  }
+  .overlay.open { display: flex; }
+
+  #title-screen {
+    background: linear-gradient(180deg, rgba(4,5,7,0.34) 0%, rgba(4,5,7,0.88) 100%);
+    flex-direction: column; text-align: center; backdrop-filter: blur(2px);
+  }
+  #title-kicker {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.34em;
+    color: #c85242; text-transform: uppercase; margin-bottom: 10px;
+  }
+  #title-main {
+    font-family: 'Playfair Display', Georgia, serif; font-size: clamp(38px, 6.5vw, 72px); font-weight: 700;
+    letter-spacing: 0.14em; color: #f2ece0; text-transform: uppercase; text-shadow: 0 6px 32px rgba(0,0,0,0.88);
+  }
+  #title-sub { font-size: clamp(13px, 1.8vw, 16px); color: #b7afa2; margin-top: 10px; max-width: 520px; line-height: 1.5; }
+  .primary-btn {
+    margin-top: 26px; padding: 13px 38px; background: #8f221b; color: #f7f2e8;
+    border: 1px solid #c9483b; border-radius: 4px; font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase;
+    cursor: pointer; transition: background 0.15s, transform 0.1s; box-shadow: 0 8px 26px rgba(143, 34, 27, 0.38);
+  }
+  .primary-btn:hover { background: #ad2d25; transform: translateY(-1px); }
+  .controls-grid {
+    margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(180px, 1fr));
+    gap: 8px 26px; max-width: 540px; width: 100%; padding: 14px 18px; border-radius: 6px;
+    background: rgba(8, 9, 12, 0.74); border: 1px solid rgba(255,255,255,0.1);
+    text-align: left; font-size: 11px; color: #aba498;
+  }
+  .controls-grid b { font-family: 'IBM Plex Mono', monospace; color: #e8e1d3; font-weight: 600; }
+
+  .note-sheet {
+    max-width: 560px; width: 100%; max-height: 82vh; overflow-y: auto;
+    background: #eae2cf; color: #201c17; border: 1px solid #bfb396; border-radius: 4px;
+    padding: 28px 32px; box-shadow: 0 24px 70px rgba(0,0,0,0.82); position: relative;
+  }
+  .note-sheet .note-meta { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 0.16em; color: #6d614d; text-transform: uppercase; margin-bottom: 6px; }
+  .note-sheet h2 { font-family: 'Playfair Display', Georgia, serif; font-size: 22px; color: #191511; margin-bottom: 14px; border-bottom: 1px solid #c5b89a; padding-bottom: 10px; }
+  .note-sheet pre { white-space: pre-wrap; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; line-height: 1.65; color: #28231c; }
+  .close-btn {
+    margin-top: 20px; padding: 8px 18px; background: #231f1a; color: #ece5d5;
+    border: none; border-radius: 3px; font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+  }
+  .close-btn:hover { background: #3b342b; }
+
+  .panel-dark {
+    max-width: 680px; width: 100%; max-height: 82vh; overflow: hidden;
+    background: #0e1015; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+    display: flex; flex-direction: column; box-shadow: 0 24px 70px rgba(0,0,0,0.85);
+  }
+  .panel-header { padding: 16px 22px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center; }
+  .panel-header h3 { font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.18em; color: #efe7d8; text-transform: uppercase; }
+  .notes-log-body { display: grid; grid-template-columns: 220px 1fr; min-height: 320px; max-height: 60vh; }
+  #notes-list { border-right: 1px solid rgba(255,255,255,0.08); overflow-y: auto; padding: 8px; }
+  .note-item-btn { width: 100%; text-align: left; padding: 9px 10px; margin-bottom: 4px; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #c2bbb0; cursor: pointer; font-size: 11.5px; }
+  .note-item-btn:hover, .note-item-btn.active { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.14); color: #f6efe2; }
+  .note-item-btn small { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; color: #8c8578; margin-bottom: 2px; }
+  #note-log-content { padding: 20px; overflow-y: auto; font-family: 'IBM Plex Mono', monospace; font-size: 12px; line-height: 1.6; color: #d8d1c4; white-space: pre-wrap; }
+
+  #dialogue-overlay { align-items: flex-end; background: transparent; backdrop-filter: none; pointer-events: auto; padding-bottom: 42px; }
+  #dialogue-box {
+    max-width: 680px; width: 100%; background: rgba(10, 11, 15, 0.94);
+    border: 1px solid rgba(226, 204, 158, 0.38); border-radius: 6px; padding: 18px 22px; box-shadow: 0 18px 50px rgba(0,0,0,0.85);
+  }
+  #dialogue-speaker { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; letter-spacing: 0.16em; color: #e6c67e; text-transform: uppercase; margin-bottom: 8px; }
+  #dialogue-text { font-size: 14px; line-height: 1.55; color: #f0ebe2; }
+  #dialogue-footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+  .stairs-card {
+    max-width: 360px; width: 100%; background: #0f1116; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 22px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.85);
+  }
+  .stairs-card h3 { font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.18em; color: #e6e0d4; text-transform: uppercase; margin-bottom: 6px; }
+  .stairs-card p { font-size: 12px; color: #9c9589; margin-bottom: 16px; }
+  .stairs-actions { display: flex; flex-direction: column; gap: 8px; }
+  .stairs-btn {
+    padding: 11px 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18);
+    background: #1a1d24; color: #f1ebe0; cursor: pointer; font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.1em;
+  }
+  .stairs-btn:hover:not(:disabled) { background: #292e38; border-color: rgba(255,255,255,0.35); }
+  .stairs-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .end-card {
+    max-width: 480px; width: 100%; text-align: center; background: rgba(11, 12, 16, 0.94);
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 32px 28px;
+  }
+  .end-card h2 { font-family: 'Playfair Display', Georgia, serif; font-size: 32px; letter-spacing: 0.1em; margin-bottom: 10px; }
+  .end-card p { font-size: 13.5px; color: #bfb8ac; line-height: 1.55; margin-bottom: 18px; }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; text-align: left; }
+  .stat-box { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; padding: 10px 12px; }
+  .stat-box label { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; letter-spacing: 0.14em; color: #8c8578; text-transform: uppercase; }
+  .stat-box value { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 17px; color: #f4eee2; margin-top: 2px; }
+
+  #webgl-error {
+    position: absolute; inset: 0; z-index: 99; display: none; align-items: center; justify-content: center;
+    flex-direction: column; background: #0a0b0e; color: #e8e2d8; padding: 24px; text-align: center; gap: 12px;
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game-canvas"></canvas>
+  <div id="film-grain"></div>
+  <div id="vignette"></div>
+  <div id="damage-flash"></div>
+
+  <div id="reticle"><div class="ring"></div><div class="dot"></div></div>
+  <div id="hitmarker"></div>
+
+  <div id="hud">
+    <div id="hud-top-left" class="hud-card">
+      <div id="hud-floor">F1 — LOBBY &amp; RECEPTION</div>
+      <div id="hud-objective">Search Mercer Tower for Abi. Take the West Stairwell up.</div>
+      <div id="hud-keycards"></div>
+    </div>
+
+    <div id="hud-top-right">
+      <button id="btn-assets" class="hud-btn" type="button">ASSETS</button>
+      <button id="btn-touch-toggle" class="hud-btn" type="button">TOUCH: OFF</button>
+      <button id="btn-notes" class="hud-btn" type="button">[N] NOTES (0/10)</button>
+      <button id="btn-mute" class="hud-btn" type="button">[M] AUDIO: ON</button>
+    </div>
+
+    <div id="hud-bottom-left" class="hud-card">
+      <div id="hp-header"><span>CONDITION</span><span id="hp-status">FINE</span></div>
+      <div id="hp-bar-bg"><div id="hp-bar-fill"></div></div>
+    </div>
+
+    <div id="hud-bottom-right" class="hud-card">
+      <div id="weapon-name">9MM HANDGUN</div>
+      <div id="ammo-display">13 <span class="reserve">/ 0</span></div>
+      <div id="hud-gear">LIGHT: ON · [1/2] SWAP · [R] RELOAD</div>
+    </div>
+
+    <div id="interact-prompt"><kbd>E</kbd><span id="interact-label">INTERACT</span></div>
+    <div id="toast"></div>
+    <div id="lock-hint">Click canvas to lock mouse · Arrow keys / drag to turn if unlocked</div>
+
+    <div id="touch-controls">
+      <div id="joy-left-zone" class="joy-zone">
+        <div class="joy-base" data-label="MOVE"><div id="joy-left-knob" class="joy-knob"></div></div>
+      </div>
+      <div id="touch-pills">
+        <button id="pill-use" class="touch-pill pill-use" type="button">USE</button>
+        <button id="pill-reload" class="touch-pill" type="button">RELOAD</button>
+        <button id="pill-swap" class="touch-pill" type="button">SWAP</button>
+        <button id="pill-light" class="touch-pill" type="button">LIGHT</button>
+        <button id="pill-aim" class="touch-pill" type="button">ADS</button>
+        <button id="pill-notes" class="touch-pill" type="button">NOTES</button>
+      </div>
+      <div id="joy-right-zone" class="joy-zone">
+        <div id="joy-right-base" class="joy-base" data-label="AIM · TAP FIRE">
+          <div id="joy-right-pulse" class="joy-pulse"></div>
+          <div id="joy-right-knob" class="joy-knob"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="floor-fade">
+    <div id="floor-fade-title">FLOOR 2</div>
+    <div id="floor-fade-sub">CUBICLE MAZE</div>
+  </div>
+
+  <div id="title-screen" class="overlay open">
+    <div id="title-kicker">Mercer Tower · 02:14 AM</div>
+    <h1 id="title-main">Mercer Tower</h1>
+    <p id="title-sub">Ten dark floors. Thirteen rounds in the magazine. Abi went inside before the lockdown slammed the street doors shut—find her before whatever is walking these halls finds you.</p>
+    <button id="btn-play" class="primary-btn" type="button">Enter Tower</button>
+    <div class="controls-grid">
+      <div><b>WASD / L-Stick</b> Move</div>
+      <div><b>Mouse / R-Stick</b> Aim</div>
+      <div><b>Click / Tap R-Stick</b> Fire</div>
+      <div><b>Right-Click / Z / ADS</b> Aim Tight</div>
+      <div><b>R</b> Reload</div>
+      <div><b>1 / 2 / Wheel</b> Swap Weapon</div>
+      <div><b>E</b> Interact / Stairs</div>
+      <div><b>T / L</b> Flashlight</div>
+      <div><b>Tab / N</b> Notes Log</div>
+      <div><b>M</b> Mute Audio</div>
+    </div>
+  </div>
+
+  <div id="note-overlay" class="overlay">
+    <div class="note-sheet">
+      <div class="note-meta" id="note-reader-meta">FLOOR 1 · INTERNAL MEMO</div>
+      <h2 id="note-reader-title">Document Title</h2>
+      <pre id="note-reader-body"></pre>
+      <button id="btn-close-note" class="close-btn" type="button">Close Document [E / Esc]</button>
+    </div>
+  </div>
+
+  <div id="notes-log-overlay" class="overlay">
+    <div class="panel-dark">
+      <div class="panel-header">
+        <h3>Collected Documents</h3>
+        <button id="btn-close-log" class="hud-btn" type="button">CLOSE [N]</button>
+      </div>
+      <div class="notes-log-body">
+        <div id="notes-list"></div>
+        <div id="note-log-content">Select a document to read.</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialogue-overlay" class="overlay">
+    <div id="dialogue-box">
+      <div id="dialogue-speaker">SPEAKER</div>
+      <div id="dialogue-text">...</div>
+      <div id="dialogue-footer"><button id="btn-dialogue-next" class="hud-btn" type="button">CONTINUE [E]</button></div>
+    </div>
+  </div>
+
+  <div id="stairs-overlay" class="overlay">
+    <div class="stairs-card">
+      <h3>West Fire Stairwell</h3>
+      <p id="stairs-desc">Currently on Floor 1 — Lobby &amp; Reception</p>
+      <div class="stairs-actions">
+        <button id="btn-stairs-up" class="stairs-btn" type="button">▲ ASCEND TO FLOOR 2</button>
+        <button id="btn-stairs-down" class="stairs-btn" type="button">▼ DESCEND</button>
+        <button id="btn-stairs-cancel" class="hud-btn" type="button" style="margin-top:4px;">CANCEL [ESC]</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="death-overlay" class="overlay">
+    <div class="end-card">
+      <h2 style="color:#c9382e;">YOU DIED</h2>
+      <p>The fluorescent hum closes in. Abi is still waiting somewhere above.</p>
+      <div class="stats-grid" id="death-stats"></div>
+      <button id="btn-restart-death" class="primary-btn" type="button" style="margin-top:8px;">Restart Run</button>
+    </div>
+  </div>
+
+  <div id="victory-overlay" class="overlay">
+    <div class="end-card">
+      <h2 style="color:#e6c67e;">FOUND HER</h2>
+      <p>You pull Abi through the broken atrium hatch into the cold rain before the shutters lock down again. Her blonde hair is soaked against her jacket as she grips your hand—neither of you looks back at the dark glass below.</p>
+      <div class="stats-grid" id="victory-stats"></div>
+      <button id="btn-restart-win" class="primary-btn" type="button" style="margin-top:8px;">Play Again</button>
+    </div>
+  </div>
+
+  <div id="assets-overlay" class="overlay">
+    <div class="panel-dark">
+      <div class="panel-header">
+        <h3>GLB &amp; PBR Asset Pipeline</h3>
+        <button id="btn-close-assets" class="hud-btn" type="button">CLOSE [ESC]</button>
+      </div>
+      <div style="padding:18px 22px; overflow-y:auto; font-family:'IBM Plex Mono', monospace; font-size:11.5px; line-height:1.55; color:#d8d1c4;">
+        <p style="color:#b8afa2; margin-bottom:12px;">Drop real <code>.glb</code> models and Poly Haven 1K–2K textures into an <code>assets/</code> folder next to this HTML file when self-hosting. Missing files silently fall back to the built-in procedural rigs and textures.</p>
+        <div id="assets-status-list" style="display:grid; grid-template-columns:1fr; gap:5px; margin-bottom:14px;"></div>
+        <div style="font-size:10.5px; color:#9c9487; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">
+          Both <code>.glb</code> models and all 4 PBR texture sets (<code>floor_carpet</code>, <code>floor_tile</code>, <code>wall_drywall</code>, <code>wood_desk</code> — <code>_color.jpg</code>, <code>_normal.jpg</code>, <code>_rough.jpg</code> in <code>assets/tex/</code>) are fully wired via <code>GLTFLoader</code> and <code>TextureLoader</code> with <code>RepeatWrapping</code>, sRGB albedo / linear normal &amp; roughness, and silent procedural fallback. Flip <code>ASSET_CONFIG.enableExternalAssets = true</code> when self-hosting alongside <code>./assets/</code>.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="webgl-error">
+    <h2>3D Graphics Unavailable</h2>
+    <p id="webgl-error-msg">Three.js could not be loaded or WebGL is disabled in this browser.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  if (typeof THREE === 'undefined') {
+    document.getElementById('webgl-error').style.display = 'flex';
+    document.getElementById('webgl-error-msg').textContent = 'Three.js CDN failed to load. Check your network connection and reload.';
+    return;
+  }
+
+  /* =========================================================================
+     GLTF / PBR DROP-IN ASSET PIPELINE (Live Placement + Skinned Bounds + Fallbacks)
+     Drop files into ./assets/ when self-hosting on Netlify / GitHub Pages.
+  ========================================================================= */
+  const ASSET_CONFIG = {
+    enableExternalAssets: true, // Set true when hosting alongside ./assets/ folder
+    basePath: 'assets/',
+    characters: {
+      hero:       { url: 'assets/hero.glb',       targetHeight: 1.78, rotOffsetY: Math.PI, scaleMul: 1.0 },
+      abi:        { url: 'assets/abi.glb',        targetHeight: 1.65, rotOffsetY: 0,       scaleMul: 1.0 },
+      zombie_a:   { url: 'assets/zombie_a.glb',   targetHeight: 1.75, rotOffsetY: 0,       scaleMul: 1.0 },
+      zombie_b:   { url: 'assets/zombie_b.glb',   targetHeight: 1.78, rotOffsetY: 0,       scaleMul: 1.0 },
+      npc_marcus: { url: 'assets/npc_marcus.glb', targetHeight: 1.76, rotOffsetY: 0,       scaleMul: 1.0 },
+      npc_diane:  { url: 'assets/npc_diane.glb',  targetHeight: 1.66, rotOffsetY: 0,       scaleMul: 1.0 },
+      npc_devon:  { url: 'assets/npc_devon.glb',  targetHeight: 1.74, rotOffsetY: 0,       scaleMul: 1.0 }
+    },
+    weapons: {
+      handgun: { url: 'assets/handgun.glb', targetSize: 0.28, rotOffsetY: Math.PI, posOffset: [0, 0, -0.05] },
+      shotgun: { url: 'assets/shotgun.glb', targetSize: 0.78, rotOffsetY: Math.PI, posOffset: [0, -0.02, -0.18] }
+    },
+    textures: {
+      floor_carpet: { color: 'assets/tex/floor_carpet_color.jpg', normal: 'assets/tex/floor_carpet_normal.jpg', rough: 'assets/tex/floor_carpet_rough.jpg', repeat: [10, 8] },
+      floor_tile:   { color: 'assets/tex/floor_tile_color.jpg',   normal: 'assets/tex/floor_tile_normal.jpg',   rough: 'assets/tex/floor_tile_rough.jpg',   repeat: [10, 8] },
+      wall_drywall: { color: 'assets/tex/wall_drywall_color.jpg', normal: 'assets/tex/wall_drywall_normal.jpg', rough: 'assets/tex/wall_drywall_rough.jpg', repeat: [4, 1.5] },
+      wood_desk:    { color: 'assets/tex/wood_desk_color.jpg',    normal: 'assets/tex/wood_desk_normal.jpg',    rough: 'assets/tex/wood_desk_rough.jpg',    repeat: [2, 1] }
+    }
+  };
+
+  const ASSET_CACHE = {
+    gltf: {}, meta: {}, status: {}, placed: {},
+    textures: {}, texStatus: {},
+    heroMixers: [], floorMixers: [],
+    heroExt: null, heroRig: null, heroAnim: null, heroWeaponSocket: null,
+    diagnostics: { enabled: true, gltfLoader: false, dracoLoader: false, skeletonUtils: false, textureLoader: false, protocol: '', lastError: '' }
+  };
+  Object.keys(ASSET_CONFIG.characters).forEach(k => { ASSET_CACHE.status[k] = 'PROCEDURAL FALLBACK'; ASSET_CACHE.placed[k] = false; });
+  Object.keys(ASSET_CONFIG.weapons).forEach(k => { ASSET_CACHE.status[k] = 'PROCEDURAL FALLBACK'; ASSET_CACHE.placed[k] = false; });
+  Object.keys(ASSET_CONFIG.textures).forEach(k => {
+    ASSET_CACHE.textures[k] = { color: null, normal: null, rough: null };
+    ASSET_CACHE.texStatus[k] = 'PROCEDURAL FALLBACK';
+  });
+
+  // Track active floor materials so async PBR texture loads update live surfaces
+  const activePBRTargets = { floor: [], wall: [], wood: [] };
+
+  function setTexColorSpaceSRGB(tex) {
+    if (!tex) return;
+    if ('colorSpace' in tex && typeof THREE.SRGBColorSpace !== 'undefined') tex.colorSpace = THREE.SRGBColorSpace;
+    else if (typeof THREE.sRGBEncoding !== 'undefined') tex.encoding = THREE.sRGBEncoding;
+  }
+  function setTexColorSpaceLinear(tex) {
+    if (!tex) return;
+    if ('colorSpace' in tex && typeof THREE.NoColorSpace !== 'undefined') tex.colorSpace = THREE.NoColorSpace;
+    else if (typeof THREE.LinearEncoding !== 'undefined') tex.encoding = THREE.LinearEncoding;
+  }
+
+  // Share the single GPU texture instance directly — never clone 4K images per desk/wall
+  function applyPBRSetToMaterial(mat, setKey, normalStrength) {
+    const set = ASSET_CACHE.textures[setKey];
+    if (!mat || !set) return false;
+    let applied = false;
+    if (set.color) {
+      mat.map = set.color;
+      if (setKey === 'wood_desk') mat.color.setHex(0xffffff);
+      applied = true;
+    }
+    if (set.normal) {
+      mat.normalMap = set.normal;
+      mat.normalScale.set(normalStrength, normalStrength);
+      mat.bumpMap = null;
+      applied = true;
+    }
+    if (set.rough) {
+      mat.roughnessMap = set.rough;
+      mat.roughness = 1.0;
+      applied = true;
+    }
+    if (applied) mat.needsUpdate = true;
+    return applied;
+  }
+  function registerPBRTarget(category, mat, setKey, _rx, _ry, normalStrength) {
+    activePBRTargets[category].push({ mat, setKey, normalStrength });
+    applyPBRSetToMaterial(mat, setKey, normalStrength);
+  }
+  function refreshPBRTargetsForKey(setKey) {
+    ['floor', 'wall', 'wood'].forEach(cat => {
+      activePBRTargets[cat].forEach(entry => {
+        if (entry.setKey === setKey) applyPBRSetToMaterial(entry.mat, entry.setKey, entry.normalStrength);
+      });
+    });
+  }
+
+  // Proper SkinnedMesh-aware bounding-box measurement (samples vertices for speed)
+  function measureModel(root) {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    let hasPoint = false;
+    root.traverse(obj => {
+      if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes || !obj.geometry.attributes.position) return;
+      const pos = obj.geometry.attributes.position;
+      const count = pos.count;
+      const step = Math.max(1, Math.floor(count / 1200));
+      const isSkinned = !!(obj.isSkinnedMesh && obj.skeleton && typeof obj.boneTransform === 'function');
+      if (isSkinned && obj.skeleton.update) {
+        try { obj.skeleton.update(); } catch (e) {}
+      }
+      for (let i = 0; i < count; i += step) {
+        v.fromBufferAttribute(pos, i);
+        if (isSkinned) {
+          try { obj.boneTransform(i, v); } catch (e) {}
+        }
+        v.applyMatrix4(obj.matrixWorld);
+        if (isFinite(v.x) && isFinite(v.y) && isFinite(v.z)) {
+          box.expandByPoint(v);
+          hasPoint = true;
+        }
+      }
+    });
+    if (!hasPoint) box.setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    return { box, size, min: box.min, max: box.max };
+  }
+
+  function inspectGLTFMeta(gltf) {
+    let boneCount = 0;
+    let hasSkinned = false;
+    gltf.scene.traverse(obj => {
+      if (obj.isBone) boneCount++;
+      if (obj.isSkinnedMesh) hasSkinned = true;
+    });
+    const clipCount = (gltf.animations && gltf.animations.length) ? gltf.animations.length : 0;
+    return { boneCount, clipCount, hasSkinned };
+  }
+
+  function cloneGLTFScene(gltf) {
+    let hasSkinned = false;
+    gltf.scene.traverse(obj => { if (obj.isSkinnedMesh) hasSkinned = true; });
+    if (hasSkinned && typeof THREE.SkeletonUtils !== 'undefined' && typeof THREE.SkeletonUtils.clone === 'function') {
+      return THREE.SkeletonUtils.clone(gltf.scene);
+    }
+    return gltf.scene.clone(true);
+  }
+
+  function normalizeGLTFToWrapper(root, targetHeight, rotOffsetY = 0, scaleMul = 1.0, useMaxDim = false) {
+    const wrapper = new THREE.Group();
+    wrapper.add(root);
+    root.rotation.set(0, 0, 0);
+    root.position.set(0, 0, 0);
+    root.scale.setScalar(1);
+    const m1 = measureModel(root);
+    const denom = useMaxDim ? Math.max(m1.size.x, m1.size.y, m1.size.z) : m1.size.y;
+    if (denom > 0.0001) {
+      const s = (targetHeight / denom) * scaleMul;
+      root.scale.setScalar(s);
+    }
+    root.rotation.y = rotOffsetY;
+    const m2 = measureModel(root);
+    const cx = (m2.min.x + m2.max.x) * 0.5;
+    const cz = (m2.min.z + m2.max.z) * 0.5;
+    root.position.x -= cx;
+    root.position.z -= cz;
+    if (!useMaxDim) {
+      root.position.y -= m2.min.y;
+    } else {
+      root.position.y -= (m2.min.y + m2.max.y) * 0.5;
+    }
+    root.traverse(obj => {
+      if (obj.isMesh && obj.geometry) {
+        if (!obj.geometry.attributes.normal) obj.geometry.computeVertexNormals();
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+        if (obj.isSkinnedMesh) obj.frustumCulled = false;
+      }
+    });
+    return wrapper;
+  }
+
+  // Case-insensitive AnimationMixer clip matcher (Mixamo / Sketchfab friendly)
+  function createAnimationController(sceneRoot, animations, bucket = 'floorMixers') {
+    if (!animations || !animations.length) return null;
+    const mixer = new THREE.AnimationMixer(sceneRoot);
+    const clips = {};
+    const patterns = {
+      idle:    /idle|stand|breath/i,
+      walk:    /walk/i,
+      run:     /run|sprint/i,
+      strafe:  /strafe/i,
+      aim:     /aim|pistol|rifle/i,
+      fire:    /fire|shoot/i,
+      shamble: /shamble|zombie.*walk|crawl/i,
+      attack:  /attack|swipe|bite|punch/i,
+      hit:     /hit|stagger|react/i,
+      die:     /die|death|fall/i
+    };
+    Object.keys(patterns).forEach(key => {
+      const match = animations.find(a => patterns[key].test(a.name));
+      if (match) clips[key] = mixer.clipAction(match);
+    });
+    if (!clips.idle && animations[0]) clips.idle = mixer.clipAction(animations[0]);
+    if (!clips.shamble && clips.walk) clips.shamble = clips.walk;
+    let current = null;
+    ASSET_CACHE[bucket].push(mixer);
+    const ctrl = {
+      mixer, clips,
+      play(name, fade = 0.22) {
+        const next = clips[name] || clips.idle;
+        if (!next || next === current) return;
+        next.reset().play();
+        if (current) current.crossFadeTo(next, fade, true);
+        current = next;
+      }
+    };
+    if (clips.idle) ctrl.play('idle', 0);
+    return ctrl;
+  }
+
+  // Humanoid bone finder & procedural rig poser for skeleton-only GLBs (hero.glb, npc_diane.glb)
+  function buildHumanoidRig(root) {
+    const bones = {};
+    const rest = {};
+    const norm = (n) => String(n || '').replace(/^mixamorig:?/i, '').replace(/[_\s\-]/g, '').toLowerCase();
+    const map = {
+      hips: /^hips$/,
+      spine: /^spine$/,
+      spine1: /^spine1$/,
+      spine2: /^spine2|chest|upperchest$/,
+      neck: /^neck$/,
+      head: /^head$/,
+      leftShoulder: /^leftshoulder|shoulderl|lshoulder$/,
+      rightShoulder: /^rightshoulder|shoulderr|rshoulder$/,
+      leftArm: /^leftarm|upperarml|armleft|lupperarm$/,
+      rightArm: /^rightarm|upperarmr|armright|rupperarm$/,
+      leftForeArm: /^leftforearm|forearml|lowerarml|llowerarm$/,
+      rightForeArm: /^rightforearm|forearmr|lowerarmr|rlowerarm$/,
+      leftHand: /^lefthand|handl|lhand$/,
+      rightHand: /^righthand|handr|rhand$/,
+      leftUpLeg: /^leftupleg|thighl|uplegl|lthigh$/,
+      rightUpLeg: /^rightupleg|thighr|uplegr|rthigh$/,
+      leftLeg: /^leftleg|calfl|shinl|legl|lcalf$/,
+      rightLeg: /^rightleg|calfr|shinr|legr|rcalf$/
+    };
+    root.traverse(obj => {
+      if (!obj.isBone && !obj.isObject3D) return;
+      const nn = norm(obj.name);
+      for (const [k, re] of Object.entries(map)) {
+        if (!bones[k] && re.test(nn) && obj.isBone) {
+          bones[k] = obj;
+          rest[k] = obj.rotation.clone();
+        }
+      }
+    });
+    if (!bones.hips && !bones.spine && !bones.leftArm && !bones.rightArm) return null;
+    return { bones, rest };
+  }
+
+  function poseHumanoidIdle(rig, t, walkW = 0, walkPhase = 0, aimB = 0, pitch = 0, recoil = 0, isHero = false) {
+    if (!rig || !rig.bones) return;
+    const { bones: b, rest: r } = rig;
+    const breath = Math.sin(t * 2.2);
+    const ws = Math.sin(walkPhase);
+    const wc = Math.cos(walkPhase);
+    const kneeL = Math.max(0, Math.sin(walkPhase + 0.65)) * 0.55 * walkW;
+    const kneeR = Math.max(0, Math.sin(walkPhase + Math.PI + 0.65)) * 0.55 * walkW;
+
+    if (b.spine) {
+      b.spine.rotation.x = r.spine.x + breath * 0.02 + (walkW * 0.06 * (1 - aimB)) - recoil * 0.14;
+      b.spine.rotation.y = r.spine.y + ws * 0.06 * walkW * (1 - aimB);
+    }
+    if (b.spine1) b.spine1.rotation.x = r.spine1.x + breath * 0.018;
+    if (b.head) {
+      b.head.rotation.x = r.head.x - breath * 0.015 + (isHero ? -pitch * 0.35 * aimB : 0);
+      b.head.rotation.y = r.head.y + (isHero ? 0 : Math.sin(t * 0.7) * 0.14);
+    }
+    // Legs
+    if (b.leftUpLeg) b.leftUpLeg.rotation.x = r.leftUpLeg.x + ws * 0.42 * walkW;
+    if (b.rightUpLeg) b.rightUpLeg.rotation.x = r.rightUpLeg.x - ws * 0.42 * walkW;
+    if (b.leftLeg) b.leftLeg.rotation.x = r.leftLeg.x + kneeL;
+    if (b.rightLeg) b.rightLeg.rotation.x = r.rightLeg.x + kneeR;
+
+    // Arms: drop cleanly out of T-pose into natural relaxed carry
+    const armDrop = 1.22;
+    if (b.leftArm) {
+      if (isHero) {
+        const relaxedX = r.leftArm.x - ws * 0.30 * walkW + breath * 0.03;
+        const aimX = r.leftArm.x - 1.15 + pitch * 0.6;
+        b.leftArm.rotation.x = THREE.MathUtils.lerp(relaxedX, aimX, aimB);
+        b.leftArm.rotation.z = THREE.MathUtils.lerp(r.leftArm.z - armDrop, r.leftArm.z - 0.55, aimB);
+      } else {
+        b.leftArm.rotation.x = r.leftArm.x + breath * 0.03;
+        b.leftArm.rotation.z = r.leftArm.z - armDrop;
+      }
+    }
+    if (b.rightArm) {
+      if (isHero) {
+        const relaxedX = r.rightArm.x - 0.35 + ws * 0.10 * walkW;
+        const aimX = r.rightArm.x - 1.38 + pitch * 0.78 - recoil * 1.1;
+        b.rightArm.rotation.x = THREE.MathUtils.lerp(relaxedX, aimX, aimB);
+        b.rightArm.rotation.z = THREE.MathUtils.lerp(r.rightArm.z + armDrop * 0.85, r.rightArm.z + 0.18, aimB);
+      } else {
+        b.rightArm.rotation.x = r.rightArm.x - breath * 0.025;
+        b.rightArm.rotation.z = r.rightArm.z + armDrop;
+      }
+    }
+    if (b.leftForeArm) {
+      const relaxElbow = isHero ? 0.22 : 0.18;
+      b.leftForeArm.rotation.z = r.leftForeArm.z - THREE.MathUtils.lerp(relaxElbow, isHero ? 0.58 : relaxElbow, isHero ? aimB : 0);
+    }
+    if (b.rightForeArm) {
+      const relaxElbow = isHero ? 0.52 : 0.18;
+      b.rightForeArm.rotation.z = r.rightForeArm.z + THREE.MathUtils.lerp(relaxElbow, isHero ? 0.12 : relaxElbow, isHero ? aimB : 0);
+    }
+  }
+
+  function findRightHandBone(root) {
+    let found = null;
+    const re = /^(mixamorig:?)?righthand$|hand_r$|r_hand$/i;
+    root.traverse(obj => { if (!found && (obj.isBone || obj.isObject3D) && re.test(obj.name)) found = obj; });
+    return found;
+  }
+
+  function clearFloorMixers() {
+    ASSET_CACHE.floorMixers.forEach(m => { try { m.stopAllAction(); } catch (e) {} });
+    ASSET_CACHE.floorMixers = [];
+  }
+
+  // Hide procedural body children while keeping lights, weapon mount, laser & extWrapper visible
+  function setProceduralChildrenVisible(group, visible) {
+    group.children.forEach(ch => {
+      if (ch.userData && (ch.userData.isExtWrapper || ch.userData.keepVisible)) return;
+      if (ch.isLight) return;
+      ch.visible = visible;
+    });
+  }
+
+  function attachExternalHero() {
+    const gltf = ASSET_CACHE.gltf.hero;
+    if (!gltf || !playerGroup) return false;
+    if (ASSET_CACHE.heroExt) {
+      playerGroup.remove(ASSET_CACHE.heroExt);
+      ASSET_CACHE.heroExt = null;
+      ASSET_CACHE.heroMixers = [];
+      ASSET_CACHE.heroRig = null;
+      ASSET_CACHE.heroAnim = null;
+      ASSET_CACHE.heroWeaponSocket = null;
+    }
+    const cfg = ASSET_CONFIG.characters.hero;
+    const cloned = cloneGLTFScene(gltf);
+    const wrapper = normalizeGLTFToWrapper(cloned, cfg.targetHeight, cfg.rotOffsetY, cfg.scaleMul, false);
+    wrapper.userData.isExtWrapper = true;
+    setProceduralChildrenVisible(playerGroup, false);
+    playerGroup.add(wrapper);
+    ASSET_CACHE.heroExt = wrapper;
+    ASSET_CACHE.heroAnim = createAnimationController(cloned, gltf.animations, 'heroMixers');
+    ASSET_CACHE.heroRig = buildHumanoidRig(cloned);
+    const rhBone = findRightHandBone(cloned);
+    if (rhBone) {
+      const sock = new THREE.Group();
+      sock.position.set(0, 0.04, 0.04);
+      rhBone.add(sock);
+      ASSET_CACHE.heroWeaponSocket = sock;
+    }
+    ASSET_CACHE.placed.hero = true;
+    ASSET_CACHE.status.hero = 'LOADED & PLACED';
+    attachExternalWeapons();
+    return true;
+  }
+
+  function attachExternalWeapons() {
+    ['handgun', 'shotgun'].forEach(wKey => {
+      const gltf = ASSET_CACHE.gltf[wKey];
+      const host = wKey === 'handgun' ? handgunMesh : shotgunMesh;
+      if (!gltf || !host) return;
+      const cfg = ASSET_CONFIG.weapons[wKey];
+      // Remove any previous external weapon wrapper
+      const old = host.children.filter(c => c.userData && c.userData.isExtWeapon);
+      old.forEach(o => host.remove(o));
+      // Hide procedural gun geometry sub-parts inside handgunMesh/shotgunMesh
+      host.children.forEach(ch => { if (!(ch.userData && ch.userData.isExtWeapon)) ch.visible = false; });
+      const wWrapper = normalizeGLTFToWrapper(cloneGLTFScene(gltf), cfg.targetSize, cfg.rotOffsetY, 1.0, true);
+      wWrapper.userData.isExtWeapon = true;
+      wWrapper.position.set(cfg.posOffset[0], cfg.posOffset[1], cfg.posOffset[2]);
+      host.add(wWrapper);
+      // Mirror onto hero hand bone socket when hero.glb is active
+      if (ASSET_CACHE.heroWeaponSocket) {
+        const oldS = ASSET_CACHE.heroWeaponSocket.children.filter(c => c.userData && c.userData.wKey === wKey);
+        oldS.forEach(o => ASSET_CACHE.heroWeaponSocket.remove(o));
+        const sWrapper = normalizeGLTFToWrapper(cloneGLTFScene(gltf), cfg.targetSize, cfg.rotOffsetY, 1.0, true);
+        sWrapper.userData.wKey = wKey;
+        sWrapper.visible = (GAME.weapon === wKey);
+        ASSET_CACHE.heroWeaponSocket.add(sWrapper);
+      }
+      ASSET_CACHE.placed[wKey] = true;
+      ASSET_CACHE.status[wKey] = 'LOADED & PLACED';
+    });
+  }
+
+  function attachExternalZombie(zObj) {
+    if (!zObj || !zObj.mesh) return false;
+    const key = zObj.extKey || ((zObj.boss || zObj.idx % 2 === 1) ? 'zombie_b' : 'zombie_a');
+    zObj.extKey = key;
+    const gltf = ASSET_CACHE.gltf[key];
+    if (!gltf) return false;
+    if (zObj.extWrapper) {
+      zObj.mesh.remove(zObj.extWrapper);
+      zObj.extWrapper = null;
+    }
+    const cfg = ASSET_CONFIG.characters[key];
+    const cloned = cloneGLTFScene(gltf);
+    const wrapper = normalizeGLTFToWrapper(cloned, cfg.targetHeight, cfg.rotOffsetY, cfg.scaleMul, false);
+    wrapper.userData.isExtWrapper = true;
+    setProceduralChildrenVisible(zObj.mesh, false);
+    zObj.mesh.add(wrapper);
+    zObj.extWrapper = wrapper;
+    zObj.extAnim = createAnimationController(cloned, gltf.animations, 'floorMixers');
+    zObj.extRig = buildHumanoidRig(cloned);
+    if (zObj.state === 'DEAD' && zObj.extAnim && zObj.extAnim.clips.die) {
+      zObj.extAnim.play('die', 0.05);
+    } else if (zObj.state === 'ALERT_SHAMBLE' && zObj.extAnim) {
+      zObj.extAnim.play('shamble', 0.15);
+    }
+    ASSET_CACHE.placed[key] = true;
+    ASSET_CACHE.status[key] = 'LOADED & PLACED';
+    return true;
+  }
+
+  function attachExternalNPC(npcEntry) {
+    if (!npcEntry || !npcEntry.mesh || !npcEntry.cfg) return false;
+    const id = npcEntry.cfg.id;
+    const key = id === 'abi' ? 'abi' : (id === 'marcus' ? 'npc_marcus' : (id === 'diane' ? 'npc_diane' : (id === 'devon' ? 'npc_devon' : null)));
+    if (!key) return false;
+    const gltf = ASSET_CACHE.gltf[key];
+    if (!gltf) return false;
+    if (npcEntry.extWrapper) {
+      npcEntry.mesh.remove(npcEntry.extWrapper);
+      npcEntry.extWrapper = null;
+    }
+    const cfg = ASSET_CONFIG.characters[key];
+    const cloned = cloneGLTFScene(gltf);
+    const wrapper = normalizeGLTFToWrapper(cloned, cfg.targetHeight, cfg.rotOffsetY, cfg.scaleMul, false);
+    wrapper.userData.isExtWrapper = true;
+    setProceduralChildrenVisible(npcEntry.mesh, false);
+    npcEntry.mesh.add(wrapper);
+    npcEntry.extKey = key;
+    npcEntry.extWrapper = wrapper;
+    npcEntry.extAnim = createAnimationController(cloned, gltf.animations, 'floorMixers');
+    npcEntry.extRig = buildHumanoidRig(cloned);
+    ASSET_CACHE.placed[key] = true;
+    ASSET_CACHE.status[key] = 'LOADED & PLACED';
+    return true;
+  }
+
+  function refreshSceneWithLoadedAssets() {
+    attachExternalHero();
+    attachExternalWeapons();
+    if (typeof currentZombies !== 'undefined') currentZombies.forEach(z => attachExternalZombie(z));
+    if (typeof currentNPC !== 'undefined' && currentNPC) attachExternalNPC(currentNPC);
+  }
+
+  function initOptionalAssetPreload() {
+    ASSET_CACHE.diagnostics = {
+      enabled: !!ASSET_CONFIG.enableExternalAssets,
+      gltfLoader: typeof THREE.GLTFLoader !== 'undefined',
+      dracoLoader: typeof THREE.DRACOLoader !== 'undefined',
+      skeletonUtils: typeof THREE.SkeletonUtils !== 'undefined',
+      textureLoader: typeof THREE.TextureLoader !== 'undefined',
+      protocol: (typeof window !== 'undefined' && window.location) ? window.location.protocol : '',
+      lastError: ''
+    };
+    if (!ASSET_CONFIG.enableExternalAssets) return;
+
+    // 1) GLB Models (characters & weapons) — guarded independently from TextureLoader
+    if (typeof THREE.GLTFLoader !== 'undefined') {
+      try {
+        const loader = new THREE.GLTFLoader();
+        if (typeof THREE.DRACOLoader !== 'undefined') {
+          const draco = new THREE.DRACOLoader();
+          draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
+          loader.setDRACOLoader(draco);
+        }
+        const loadGLB = (key, cfg) => {
+          ASSET_CACHE.status[key] = 'LOADING...';
+          loader.load(cfg.url, (gltf) => {
+            ASSET_CACHE.gltf[key] = gltf;
+            ASSET_CACHE.meta[key] = inspectGLTFMeta(gltf);
+            ASSET_CACHE.status[key] = 'LOADED';
+            refreshSceneWithLoadedAssets();
+          }, undefined, (err) => {
+            const msg = (err && err.target && err.target.status) ? `HTTP ${err.target.status}` : 'FETCH/PARSE ERR';
+            console.warn(`[Mercer Assets] Failed GLB ${cfg.url} (${msg})`, err);
+            ASSET_CACHE.diagnostics.lastError = `${cfg.url} (${msg})`;
+            ASSET_CACHE.status[key] = `PROCEDURAL FALLBACK (${msg})`;
+          });
+        };
+        Object.entries(ASSET_CONFIG.characters).forEach(([key, cfg]) => loadGLB(key, cfg));
+        Object.entries(ASSET_CONFIG.weapons).forEach(([key, cfg]) => loadGLB(key, cfg));
+      } catch (e) {
+        console.warn('[Mercer Assets] GLTFLoader init error:', e);
+        ASSET_CACHE.diagnostics.lastError = e && e.message ? e.message : 'GLTFLoader init error';
+      }
+    } else {
+      console.warn('[Mercer Assets] THREE.GLTFLoader is undefined (CDN script failed to load).');
+      Object.keys(ASSET_CONFIG.characters).forEach(k => { ASSET_CACHE.status[k] = 'PROCEDURAL FALLBACK (NO GLTFLoader)'; });
+      Object.keys(ASSET_CONFIG.weapons).forEach(k => { ASSET_CACHE.status[k] = 'PROCEDURAL FALLBACK (NO GLTFLoader)'; });
+    }
+
+    // 2) Shared Cached PBR Texture Sets — runs independently using THREE.TextureLoader
+    if (typeof THREE.TextureLoader !== 'undefined') {
+      try {
+        const texLoader = new THREE.TextureLoader();
+        const maxAniso = (typeof renderer !== 'undefined' && renderer.capabilities && renderer.capabilities.getMaxAnisotropy)
+          ? Math.min(2, renderer.capabilities.getMaxAnisotropy()) : 1;
+        const updateTexStatus = (key) => {
+          const s = ASSET_CACHE.textures[key];
+          const count = (s.color ? 1 : 0) + (s.normal ? 1 : 0) + (s.rough ? 1 : 0);
+          if (count === 3) ASSET_CACHE.texStatus[key] = 'LOADED & PLACED (3/3)';
+          else if (count > 0 && s.color) ASSET_CACHE.texStatus[key] = count === 1 ? 'LOADED & PLACED (color)' : `LOADED & PLACED (${count}/3)`;
+          else if (count > 0) ASSET_CACHE.texStatus[key] = `PARTIAL (${count}/3)`;
+          else ASSET_CACHE.texStatus[key] = 'PROCEDURAL FALLBACK';
+        };
+        Object.entries(ASSET_CONFIG.textures).forEach(([key, cfg]) => {
+          const rep = cfg.repeat || [2, 2];
+          ASSET_CACHE.texStatus[key] = 'LOADING...';
+          const loadMap = (mapType, url, isColor, optional) => {
+            if (!url) return;
+            texLoader.load(url, (tex) => {
+              tex.wrapS = THREE.RepeatWrapping;
+              tex.wrapT = THREE.RepeatWrapping;
+              tex.repeat.set(rep[0], rep[1]);
+              tex.anisotropy = maxAniso;
+              tex.generateMipmaps = true;
+              tex.minFilter = THREE.LinearMipmapLinearFilter;
+              tex.magFilter = THREE.LinearFilter;
+              if (isColor) setTexColorSpaceSRGB(tex);
+              else setTexColorSpaceLinear(tex);
+              tex.needsUpdate = true;
+              ASSET_CACHE.textures[key][mapType] = tex;
+              updateTexStatus(key);
+              refreshPBRTargetsForKey(key);
+            }, undefined, () => {
+              if (!optional) ASSET_CACHE.diagnostics.lastError = `${url} (404/err)`;
+              updateTexStatus(key);
+            });
+          };
+          loadMap('color',  cfg.color,  true,  false);
+          loadMap('normal', cfg.normal, false, true);
+          loadMap('rough',  cfg.rough,  false, true);
+        });
+      } catch (e) {
+        console.warn('[Mercer Assets] TextureLoader init error:', e);
+        ASSET_CACHE.diagnostics.lastError = e && e.message ? e.message : 'TextureLoader init error';
+      }
+    }
+  }
+
+    /* =========================================================================
+     PROCEDURAL AUDIO ENGINE (Web Audio API)
+  ========================================================================= */
+  class SoundEngine {
+    constructor() { this.ctx = null; this.muted = false; this.master = null; this.creakTimer = 0; this.heartbeatTimer = 0; this.started = false; }
+    init() {
+      if (this.started) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        this.ctx = new AC(); this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.74; this.master.connect(this.ctx.destination);
+        this.startDrone(); this.started = true;
+      } catch (e) {}
+    }
+    setMuted(m) { this.muted = m; if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.74, this.ctx.currentTime, 0.05); }
+    startDrone() {
+      if (!this.ctx) return;
+      const filter = this.ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 112;
+      const gain = this.ctx.createGain(); gain.gain.value = 0.095;
+      const o1 = this.ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 41.2;
+      const o2 = this.ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 55.0;
+      const lfo = this.ctx.createOscillator(); const lfoG = this.ctx.createGain();
+      lfo.frequency.value = 0.14; lfoG.gain.value = 36; lfo.connect(lfoG); lfoG.connect(filter.frequency);
+      const buzz = this.ctx.createOscillator(); const buzzG = this.ctx.createGain();
+      buzz.type = 'square'; buzz.frequency.value = 120; buzzG.gain.value = 0.004; buzz.connect(buzzG); buzzG.connect(this.master);
+      o1.connect(filter); o2.connect(filter); filter.connect(gain); gain.connect(this.master);
+      o1.start(); o2.start(); lfo.start(); buzz.start();
+    }
+    noiseBuffer(d) {
+      const buf = this.ctx.createBuffer(1, Math.max(1, Math.floor(this.ctx.sampleRate * d)), this.ctx.sampleRate);
+      const arr = buf.getChannelData(0); for (let i = 0; i < arr.length; i++) arr[i] = Math.random() * 2 - 1; return buf;
+    }
+    playGunshot(type) {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      if (type === 'handgun') {
+        const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer(0.2);
+        const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1650, now); bp.frequency.exponentialRampToValueAtTime(300, now + 0.17);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.66, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        n.connect(bp); bp.connect(g); g.connect(this.master); n.start(now);
+        const o = this.ctx.createOscillator(); const og = this.ctx.createGain();
+        o.frequency.setValueAtTime(195, now); o.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+        og.gain.setValueAtTime(0.5, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        o.connect(og); og.connect(this.master); o.start(now); o.stop(now + 0.13);
+      } else {
+        const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer(0.46);
+        const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(2200, now); lp.frequency.exponentialRampToValueAtTime(135, now + 0.43);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.95, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        n.connect(lp); lp.connect(g); g.connect(this.master); n.start(now);
+        const sub = this.ctx.createOscillator(); const sg = this.ctx.createGain();
+        sub.type = 'sine'; sub.frequency.setValueAtTime(118, now); sub.frequency.exponentialRampToValueAtTime(28, now + 0.26);
+        sg.gain.setValueAtTime(0.85, now); sg.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+        sub.connect(sg); sg.connect(this.master); sub.start(now); sub.stop(now + 0.29);
+        setTimeout(() => this.playPumpRack(), 290);
+      }
+    }
+    playPumpRack() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      [0, 0.11].forEach((off, i) => {
+        const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer(0.065);
+        const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = i === 0 ? 1150 : 1480; f.Q.value = 3.5;
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.32, now + off); g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.065);
+        n.connect(f); f.connect(g); g.connect(this.master); n.start(now + off);
+      });
+    }
+    playEmptyClick() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(980, now); o.frequency.exponentialRampToValueAtTime(260, now + 0.03);
+      g.gain.setValueAtTime(0.22, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.04);
+    }
+    playReload() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      [0, 0.24].forEach((off, i) => {
+        const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer(0.07);
+        const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = i === 0 ? 780 : 1350; f.Q.value = 2.8;
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.22, now + off); g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.07);
+        n.connect(f); f.connect(g); g.connect(this.master); n.start(now + off);
+      });
+    }
+    playFootstep() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer(0.075);
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 250 + Math.random() * 140;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.11, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      n.connect(f); f.connect(g); g.connect(this.master); n.start(now);
+    }
+    playPaper() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer(0.18);
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass';
+      f.frequency.setValueAtTime(2200, now); f.frequency.linearRampToValueAtTime(3400, now + 0.16);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      n.connect(f); f.connect(g); g.connect(this.master); n.start(now);
+    }
+    playZombieGroan(intense) {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); const f = this.ctx.createBiquadFilter(); const g = this.ctx.createGain();
+      o.type = 'sawtooth'; const base = intense ? 115 + Math.random() * 28 : 68 + Math.random() * 24;
+      o.frequency.setValueAtTime(base, now); o.frequency.linearRampToValueAtTime(base * 0.72, now + 0.65);
+      f.type = 'bandpass'; f.frequency.value = intense ? 520 : 340; f.Q.value = 2.4;
+      g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(intense ? 0.22 : 0.12, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      o.connect(f); f.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.72);
+    }
+    playDoor() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(110, now); o.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+      g.gain.setValueAtTime(0.32, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.28);
+    }
+    playAmbientCreak() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      o.type = 'sine'; const freq = 140 + Math.random() * 190;
+      o.frequency.setValueAtTime(freq, now); o.frequency.linearRampToValueAtTime(freq * 0.68, now + 0.55);
+      g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.045, now + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.62);
+    }
+    playPickup() {
+      if (!this.ctx || this.muted) return; const now = this.ctx.currentTime;
+      [520, 740].forEach((fr, idx) => {
+        const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+        o.type = 'sine'; o.frequency.value = fr;
+        g.gain.setValueAtTime(0.09, now + idx * 0.06); g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.14);
+        o.connect(g); g.connect(this.master); o.start(now + idx * 0.06); o.stop(now + idx * 0.06 + 0.15);
+      });
+    }
+    tick(dt, hp) {
+      if (!this.started || this.muted) return;
+      this.creakTimer -= dt;
+      if (this.creakTimer <= 0) { this.playAmbientCreak(); this.creakTimer = 9 + Math.random() * 11; }
+      if (hp > 0 && hp < 38) {
+        this.heartbeatTimer -= dt;
+        if (this.heartbeatTimer <= 0) {
+          const now = this.ctx.currentTime;
+          [0, 0.22].forEach((off, i) => {
+            const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+            o.frequency.value = i === 0 ? 52 : 44;
+            g.gain.setValueAtTime(0.16, now + off); g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.18);
+            o.connect(g); g.connect(this.master); o.start(now + off); o.stop(now + off + 0.19);
+          });
+          this.heartbeatTimer = 1.05;
+        }
+      }
+    }
+  }
+  const audio = new SoundEngine();
+
+  /* =========================================================================
+     HIGH-RESOLUTION (512px) PROCEDURAL TEXTURES + BUMP & ROUGHNESS MAPS
+  ========================================================================= */
+  function makeTex(drawFn, w = 512, h = 512, rx = 1, ry = 1) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    drawFn(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    return t;
+  }
+
+  function makeFloorTex(base, line, speck) {
+    return makeTex((ctx, w, h) => {
+      ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 160; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.085)';
+        ctx.beginPath(); ctx.arc(Math.random() * w, Math.random() * h, 14 + Math.random() * 44, 0, Math.PI * 2); ctx.fill();
+      }
+      // Subtle marble veins / carpet weave lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 28; i++) {
+        ctx.beginPath(); let vx = Math.random() * w, vy = Math.random() * h; ctx.moveTo(vx, vy);
+        for (let s = 0; s < 5; s++) { vx += (Math.random() - 0.5) * 90; vy += (Math.random() - 0.5) * 90; ctx.lineTo(vx, vy); }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = line; ctx.lineWidth = 3;
+      for (let i = 0; i <= w; i += 128) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+      }
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = speck; ctx.globalAlpha = Math.random() * 0.16;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 4, 2 + Math.random() * 4);
+      }
+      ctx.globalAlpha = 1;
+    }, 512, 512, 7, 5);
+  }
+
+  const floorBumpTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#252525'; ctx.lineWidth = 6;
+    for (let i = 0; i <= w; i += 128) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+    for (let i = 0; i < 2200; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? '#9c9c9c' : '#646464';
+      ctx.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 3);
+    }
+  }, 512, 512, 7, 5);
+
+  function makeCheckerTex(c1, c2) {
+    return makeTex((ctx, w, h) => {
+      const s = 128;
+      for (let y = 0; y < h; y += s) {
+        for (let x = 0; x < w; x += s) {
+          ctx.fillStyle = ((x / s + y / s) % 2 === 0) ? c1 : c2;
+          ctx.fillRect(x, y, s, s);
+          ctx.strokeStyle = 'rgba(0,0,0,0.34)'; ctx.lineWidth = 3; ctx.strokeRect(x, y, s, s);
+        }
+      }
+      for (let i = 0; i < 1100; i++) { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+    }, 512, 512, 7, 5);
+  }
+
+  function makeWallTex(topColor, trimColor, grime = 0.28) {
+    return makeTex((ctx, w, h) => {
+      ctx.fillStyle = topColor; ctx.fillRect(0, 0, w, h);
+      // Wainscoting lower half + chair rail
+      ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(0, h * 0.56, w, h * 0.44);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, h * 0.552, w, 8);
+      // Drywall micro-speckles & peeling patches
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.055)';
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, `rgba(0,0,0,${grime + 0.08})`);
+      grad.addColorStop(0.5, 'rgba(0,0,0,0.02)');
+      grad.addColorStop(1, `rgba(0,0,0,${grime + 0.24})`);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 38; i++) {
+        const sx = Math.random() * w;
+        const sg = ctx.createLinearGradient(sx, 0, sx, h * 0.72);
+        sg.addColorStop(0, 'rgba(18,16,12,0.28)'); sg.addColorStop(1, 'rgba(18,16,12,0)');
+        ctx.fillStyle = sg; ctx.fillRect(sx, 0, 2 + Math.random() * 8, h * (0.22 + Math.random() * 0.58));
+      }
+      ctx.fillStyle = trimColor; ctx.fillRect(0, h - 42, w, 42); ctx.fillRect(0, 0, w, 18);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, h - 44, w, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(0, 0, 4, h); ctx.fillRect(256, 0, 3, h);
+    }, 512, 512, 2, 1);
+  }
+
+  const wallBumpTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? '#969696' : '#6c6c6c';
+      ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    ctx.fillStyle = '#383838'; ctx.fillRect(0, h * 0.552, w, 8);
+  }, 512, 512, 2, 1);
+
+  const ceilingTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#25282d'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#111316'; ctx.lineWidth = 6;
+    for (let i = 0; i <= w; i += 128) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(42,36,22,0.28)'; ctx.fillRect(128, 256, 120, 120);
+    for (let i = 0; i < 1200; i++) { ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  }, 512, 512, 8, 6);
+
+  const woodTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#4a3322'; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 3) {
+      ctx.fillStyle = y % 6 === 0 ? 'rgba(22,12,6,0.28)' : 'rgba(140,95,58,0.14)';
+      ctx.fillRect(0, y, w, 2);
+    }
+    for (let i = 0; i < 320; i++) { ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(Math.random() * w, Math.random() * h, 18 + Math.random() * 40, 1); }
+  }, 256, 256, 1, 1);
+
+  const zombieSkinTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#7e8872'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(72,40,56,0.34)' : i % 3 === 1 ? 'rgba(42,48,38,0.26)' : 'rgba(85,12,12,0.24)';
+      ctx.beginPath(); ctx.arc(Math.random() * w, Math.random() * h, 6 + Math.random() * 22, 0, Math.PI * 2); ctx.fill();
+    }
+    // Fine dark veins
+    ctx.strokeStyle = 'rgba(48,28,38,0.36)'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 36; i++) {
+      ctx.beginPath(); let vx = Math.random() * w, vy = Math.random() * h; ctx.moveTo(vx, vy);
+      for (let s = 0; s < 4; s++) { vx += (Math.random() - 0.5) * 40; vy += (Math.random() - 0.5) * 40; ctx.lineTo(vx, vy); }
+      ctx.stroke();
+    }
+  }, 512, 512, 1, 1);
+
+  const zombieSkinBump = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1800; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? '#9e9e9e' : '#616161';
+      ctx.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 4, 2 + Math.random() * 4);
+    }
+  }, 512, 512, 1, 1);
+
+  const vendingFrontTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#182433'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0d1520'; ctx.fillRect(24, 30, w - 48, h * 0.62);
+    const cols = ['#d4423b', '#3b9fd4', '#d4b83b', '#44b86a', '#c96f32'];
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = cols[(r + c) % cols.length];
+        ctx.fillRect(42 + c * 44, 52 + r * 68, 28, 48);
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.fillRect(46 + c * 44, 56 + r * 68, 6, 40);
+      }
+      ctx.fillStyle = '#48596e'; ctx.fillRect(28, 102 + r * 68, w - 56, 6);
+    }
+    ctx.fillStyle = '#090d12'; ctx.fillRect(36, h - 108, w - 72, 72);
+  }, 256, 512, 1, 1);
+
+  const bloodTex = makeTex((ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const rg = ctx.createRadialGradient(256, 256, 16, 256, 256, 192);
+    rg.addColorStop(0, 'rgba(92,4,4,0.96)'); rg.addColorStop(0.55, 'rgba(70,4,4,0.72)'); rg.addColorStop(1, 'rgba(55,2,2,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(256, 256, 196, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 38; i++) {
+      const a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 155;
+      ctx.fillStyle = 'rgba(78,4,4,0.65)';
+      ctx.beginPath(); ctx.arc(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, 5 + Math.random() * 24, 0, Math.PI * 2); ctx.fill();
+    }
+  }, 512, 512, 1, 1);
+
+  const clockTex = makeTex((ctx, w, h) => {
+    ctx.fillStyle = '#dfd9c7'; ctx.beginPath(); ctx.arc(128, 128, 114, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1f1c18'; ctx.lineWidth = 12; ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(128 + Math.cos(a) * 84, 128 + Math.sin(a) * 84);
+      ctx.lineTo(128 + Math.cos(a) * 98, 128 + Math.sin(a) * 98); ctx.lineWidth = 5; ctx.stroke();
+    }
+    ctx.strokeStyle = '#1e1a16'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(128, 128); ctx.lineTo(170, 96); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(128, 128); ctx.lineTo(128, 48); ctx.stroke();
+  }, 256, 256, 1, 1);
+
+  /* =========================================================================
+     SHARED HIGH-POLYGON SCULPTED GEOMETRY CACHE (GEO)
+  ========================================================================= */
+  function createLatheTorso(isGaunt) {
+    const pts = isGaunt
+      ? [[0.0,0.0],[0.15,0.02],[0.17,0.12],[0.14,0.22],[0.18,0.34],[0.19,0.44],[0.22,0.52],[0.18,0.58],[0.09,0.61],[0.0,0.62]]
+      : [[0.0,0.0],[0.19,0.02],[0.20,0.12],[0.19,0.26],[0.22,0.40],[0.24,0.52],[0.21,0.58],[0.10,0.62],[0.0,0.63]];
+    const lg = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 28); lg.computeVertexNormals(); return lg;
+  }
+
+  function createJugGeometry() {
+    const pts = [[0,0],[0.16,0],[0.175,0.06],[0.16,0.11],[0.175,0.17],[0.16,0.22],[0.175,0.28],[0.16,0.34],[0.11,0.41],[0.06,0.44],[0.06,0.5],[0.04,0.51]];
+    const lg = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 28); lg.computeVertexNormals(); return lg;
+  }
+
+  function createCurvedLeaf() {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.22, 0.14),
+      new THREE.Vector3(0, 0.36, 0.36),
+      new THREE.Vector3(0, 0.28, 0.56)
+    ]);
+    const g = new THREE.TubeGeometry(curve, 12, 0.048, 8, false);
+    g.scale(1.6, 0.28, 1.0);
+    return g;
+  }
+
+  const GEO = {
+    head: new THREE.SphereGeometry(0.142, 28, 24),
+    neck: new THREE.CylinderGeometry(0.062, 0.072, 0.13, 20),
+    eye: new THREE.SphereGeometry(0.018, 14, 12),
+    iris: new THREE.SphereGeometry(0.009, 10, 8),
+    ear: new THREE.SphereGeometry(0.028, 12, 10),
+    nose: new THREE.ConeGeometry(0.024, 0.065, 12),
+    torsoHero: createLatheTorso(false),
+    torsoZombie: createLatheTorso(true),
+    shoulder: new THREE.SphereGeometry(0.112, 20, 16),
+    elbow: new THREE.SphereGeometry(0.052, 16, 12),
+    knee: new THREE.SphereGeometry(0.072, 16, 12),
+    upperArm: new THREE.CylinderGeometry(0.06, 0.052, 0.3, 18),
+    foreArm: new THREE.CylinderGeometry(0.05, 0.04, 0.28, 18),
+    thigh: new THREE.CylinderGeometry(0.088, 0.072, 0.4, 20),
+    calf: new THREE.CylinderGeometry(0.068, 0.054, 0.38, 20),
+    finger: new THREE.CylinderGeometry(0.0085, 0.0065, 0.068, 8),
+    palm: new THREE.BoxGeometry(0.075, 0.032, 0.082),
+    boot: new THREE.BoxGeometry(0.125, 0.11, 0.24),
+    pot: new THREE.LatheGeometry([new THREE.Vector2(0,0), new THREE.Vector2(0.24,0), new THREE.Vector2(0.35,0.52), new THREE.Vector2(0.39,0.58), new THREE.Vector2(0.36,0.62), new THREE.Vector2(0.30,0.62)], 24),
+    leaf: createCurvedLeaf(),
+    jug: createJugGeometry(),
+    mug: new THREE.CylinderGeometry(0.045, 0.042, 0.095, 16),
+    mugHandle: new THREE.TorusGeometry(0.028, 0.007, 8, 14),
+    casterWheel: new THREE.CylinderGeometry(0.028, 0.028, 0.022, 12),
+    can: new THREE.CylinderGeometry(0.032, 0.032, 0.11, 14),
+    sprinkler: new THREE.CylinderGeometry(0.04, 0.02, 0.06, 12),
+    casing: new THREE.CylinderGeometry(0.007, 0.007, 0.024, 8),
+    debrisPaper: new THREE.PlaneGeometry(0.22, 0.28)
+  };
+
+  function makeHairLock(points, radius) {
+    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+    const geo = new THREE.TubeGeometry(curve, 16, radius, 10, false);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // Helper: place a curved hair lock strictly outside a head ellipsoid (center 0,0,0, face toward +Z)
+  function makeShellLock(azList, elList, rx, ry, rz, rad) {
+    const pts = [];
+    for (let i = 0; i < azList.length; i++) {
+      const az = azList[i], el = elList[i];
+      const cosE = Math.cos(el), sinE = Math.sin(el);
+      pts.push([
+        rx * cosE * Math.sin(az),
+        ry * sinE,
+        rz * cosE * Math.cos(az)
+      ]);
+    }
+    return makeHairLock(pts, rad);
+  }
+
+  function buildSculptedHead({ skinMat, hairMat, hairAltMat, eyeColor, isZombie, hairStyle }) {
+    const hg = new THREE.Group();
+    const sX = isZombie ? 0.88 : 0.94;
+    const sY = isZombie ? 1.12 : 1.08;
+    const sZ = isZombie ? 1.02 : 1.02;
+    const rx = 0.142 * sX, ry = 0.142 * sY, rz = 0.142 * sZ;
+
+    const skull = new THREE.Mesh(GEO.head, skinMat);
+    skull.scale.set(sX, sY, sZ);
+    hg.add(skull);
+
+    // Subtle neck-to-skull blend
+    const neckBlend = new THREE.Mesh(GEO.neck, skinMat);
+    neckBlend.position.set(0, -0.145, -0.01);
+    hg.add(neckBlend);
+
+    // Brow ridge, nose bridge, cheekbones, jawline, ears (+Z is FACE FRONT)
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 12), skinMat);
+    brow.scale.set(1.25, 0.34, 0.55); brow.position.set(0, 0.044, rz * 0.78); hg.add(brow);
+    const nose = new THREE.Mesh(GEO.nose, skinMat);
+    nose.rotation.x = Math.PI * 0.42; nose.position.set(0, 0.0, rz * 0.98); hg.add(nose);
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.09, 18, 14), skinMat);
+    jaw.scale.set(1.02, 0.72, 0.94); jaw.position.set(0, -0.088, 0.042); hg.add(jaw);
+    const earL = new THREE.Mesh(GEO.ear, skinMat); earL.scale.set(0.42, 1.0, 0.68); earL.position.set(-rx * 0.96, -0.005, -0.008);
+    const earR = earL.clone(); earR.position.x = rx * 0.96; hg.add(earL, earR);
+
+    // Eyes + irises (+Z face front)
+    const scleraMat = new THREE.MeshStandardMaterial({ color: isZombie ? 0xbfc29e : 0xf0ede6, roughness: 0.25 });
+    const irisMat = new THREE.MeshBasicMaterial({ color: eyeColor });
+    [-0.044, 0.044].forEach(ex => {
+      const eye = new THREE.Mesh(GEO.eye, scleraMat); eye.position.set(ex, 0.018, rz * 0.84);
+      const iris = new THREE.Mesh(GEO.iris, irisMat); iris.position.set(ex, 0.018, rz * 0.94);
+      hg.add(eye, iris);
+    });
+
+    // Hair Cap: strictly enlarged cranium dome covering upper/back (-Z) head with radial clearance
+    const capGeo = new THREE.SphereGeometry(1.0, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.62);
+    capGeo.computeVertexNormals();
+    const capMat = hairMat.clone();
+    capMat.side = THREE.FrontSide;
+    capMat.flatShading = false;
+    const hairCap = new THREE.Mesh(capGeo, capMat);
+    // Offset slightly upward and backward (-Z) so face/forehead stays completely clear
+    hairCap.scale.set(rx * 1.11, ry * 1.09, rz * 1.13);
+    hairCap.rotation.x = -0.34;
+    hairCap.position.set(0, 0.012, -0.016);
+    hg.add(hairCap);
+
+    // Back nape dome to guarantee zero bare scalp from over-the-shoulder rear view
+    const napeGeo = new THREE.SphereGeometry(1.0, 24, 18, Math.PI * 0.5, Math.PI, Math.PI * 0.25, Math.PI * 0.58);
+    napeGeo.computeVertexNormals();
+    const nape = new THREE.Mesh(napeGeo, capMat);
+    nape.scale.set(rx * 1.10, ry * 1.08, rz * 1.12);
+    nape.position.set(0, 0.006, -0.016);
+    hg.add(nape);
+
+    // Outer shell radii strictly OUTSIDE hairCap (zero skull/cap clipping!)
+    const hrx = rx * 1.21, hry = ry * 1.19, hrz = rz * 1.24;
+
+    if (hairStyle === 'auburn_hero') {
+      // 11 layered auburn locks flowing cleanly across crown, temples, BACK (-Z), and nape
+      const backAngles = [Math.PI, Math.PI - 0.34, Math.PI + 0.34, Math.PI - 0.68, Math.PI + 0.68, Math.PI - 1.02, Math.PI + 1.02];
+      backAngles.forEach((az, i) => {
+        const elEnd = (i < 3) ? -0.52 : -0.36;
+        const lock = makeShellLock(
+          [az, az + (i % 2 === 0 ? 0.06 : -0.06), az + (i % 2 === 0 ? 0.02 : -0.02)],
+          [1.08, 0.42, elEnd],
+          hrx, hry, hrz, 0.028
+        );
+        hg.add(new THREE.Mesh(lock, i % 2 === 0 ? hairMat : hairAltMat));
+      });
+      // Soft crown sweep & temple framing locks (never crossing front eyes)
+      [-0.95, -1.25, 0.95, 1.25].forEach((az, i) => {
+        const lock = makeShellLock([az * 0.6, az, az * 1.08], [1.18, 0.55, 0.02], hrx * 1.02, hry * 1.02, hrz * 1.02, 0.022);
+        hg.add(new THREE.Mesh(lock, i % 2 === 0 ? hairAltMat : hairMat));
+      });
+      // Slight layered fringe at upper forehead
+      hg.add(new THREE.Mesh(makeShellLock([-0.42, -0.05, 0.38], [0.95, 0.88, 0.96], hrx * 0.98, hry * 1.02, hrz * 1.02, 0.024), hairAltMat));
+    } else if (hairStyle === 'abi_blonde') {
+      // Voluminous flowing blonde hair strictly outside cranium, draping down past shoulders
+      const backAngles = [Math.PI, Math.PI - 0.3, Math.PI + 0.3, Math.PI - 0.62, Math.PI + 0.62, Math.PI - 0.96, Math.PI + 0.96, Math.PI - 1.32, Math.PI + 1.32];
+      backAngles.forEach((az, i) => {
+        const xOff = Math.sin(az) * hrx * 1.04;
+        const zOff = Math.cos(az) * hrz * 1.04;
+        const lock = makeHairLock([
+          [xOff * 0.55, hry * 0.95, zOff * 0.55],
+          [xOff * 1.04, hry * 0.12, zOff * 1.04],
+          [xOff * 1.08, -0.14, zOff * 1.06],
+          [xOff * 1.02, -0.34, zOff * 0.98]
+        ], 0.032);
+        hg.add(new THREE.Mesh(lock, i % 2 === 0 ? hairMat : hairAltMat));
+      });
+    } else if (hairStyle === 'zombie') {
+      // Sparse matted tufts strictly outside skull back & sides
+      [Math.PI - 0.5, Math.PI + 0.4, Math.PI + 0.95].forEach(az => {
+        const lock = makeShellLock([az, az + 0.08, az], [0.95, 0.38, -0.18], hrx, hry, hrz, 0.02);
+        hg.add(new THREE.Mesh(lock, hairMat));
+      });
+    }
+    return hg;
+  }
+
+    function buildArticulatedHand(skinMat, isZombie) {
+    const g = new THREE.Group();
+    const palm = new THREE.Mesh(GEO.palm, skinMat);
+    g.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(GEO.finger, skinMat);
+      f.rotation.x = isZombie ? Math.PI * 0.36 : Math.PI * 0.45;
+      f.position.set(-0.026 + i * 0.017, isZombie ? -0.012 : -0.004, isZombie ? 0.062 : 0.06);
+      g.add(f);
+    }
+    const thumb = new THREE.Mesh(GEO.finger, skinMat);
+    thumb.scale.set(1.1, 0.78, 1.1); thumb.rotation.z = -0.6; thumb.rotation.x = 0.8;
+    thumb.position.set(0.042, -0.008, 0.02); g.add(thumb);
+    return g;
+  }
+
+  /* =========================================================================
+     LORE NOTES & FLOORS (All referencing Abi)
+  ========================================================================= */
+  const LORE_NOTES = {
+    1: { floor: 1, meta: 'FLOOR 1 · SECURITY DESK LOG', title: 'Late Entry — Abi Hayes',
+      body: `01:48 AM — Visitor Sign-In Sheet\n\nName: Abi Hayes\nReason: "Looking for my partner's backup drive on 9. He stopped answering texts."\nBadge Issued: TEMP-04\n\nNOTE (scribbled in red ink beneath):\nFront shutters dropped at 02:02 AM automatically.\nOverride control is in the Penthouse Atrium (Floor 10).\nIf anyone reads this: DO NOT take the elevator.\nIt stopped on 7 with the doors smeared inside.` },
+    2: { floor: 2, meta: 'FLOOR 2 · INTERNAL HR MEMO', title: 'Mandatory Overnight Audit',
+      body: `TO: All Night-Shift Analysts\nFROM: Operations\nDATE: October 19\n\nHVAC recalibration runs from 01:00–03:00 AM.\nAnyone experiencing dizziness, nosebleeds, or "stiff neck" should remain on their assigned floor and report to Floor 8 Medical.\n\n(Handwritten margin note: Nobody went home.\nI heard Greg scratching at the cubicle wall for twenty minutes before he stood up.)` },
+    3: { floor: 3, meta: 'FLOOR 3 · SECURITY INCIDENT REPORT', title: 'Incident #44-B (Unresolved)',
+      body: `Reporting Officer: M. Hale\nTime: 02:05 AM\n\nResponded to commotion in Records Aisle C.\nTwo temp workers were standing motionless facing the wall. When hailed, they turned and rushed my baton without reacting to pain.\n\nI locked the Armory Cage on Floor 5.\nTaking my Keycard down to check the stairs.\nWhoever gets to Floor 5: take the shotgun. Aim for the head.` },
+    4: { floor: 4, meta: 'FLOOR 4 · STICKY NOTE ON FRIDGE', title: 'For Anyone Heading Up',
+      body: `Abi passed through here around 2:08!\nShe grabbed a flashlight and a bottle of water.\nSaid she was going to Floor 6 IT to check who triggered the tower lockdown.\n\nDon't waste bullets on their chests—they barely slow down.\n\n— Diane (hiding behind the pantry counter)` },
+    5: { floor: 5, meta: 'FLOOR 5 · ARMORY CHECKOUT LOG', title: 'Emergency Locker #02',
+      body: `WEAPON: M870 Pump-Action Shotgun (12ga)\nSTATUS: Emergency riot reserve — authorized use.\nSHELLS: 1 box buckshot (keep conservative).\n\nReminder: Keycard access required for cage door.\nChief Ramirez took the spare keys to Floor 9 before the phones went dead.` },
+    6: { floor: 6, meta: 'FLOOR 6 · PRINTED EMAIL', title: 'RE: Building Lockdown Override',
+      body: `FROM: d.reyes@mercer.local\nTO: exec-support@mercer.local\n\nManual fire shutters were NOT triggered by a smoke alarm.\nThe command came straight from the Penthouse console on Floor 10.\nWhoever ran the "Bio-Containment Protocol" trapped 40 people inside.\n\nAbi just asked me for the Penthouse stairwell route. I begged her to stay. She wouldn't leave without shutting it down.` },
+    7: { floor: 7, meta: 'FLOOR 7 · HR TERMINATION DRAFT', title: 'Dr. Arthur Vance — Urgent',
+      body: `CONFIDENTIAL — BOARD EYES ONLY\n\nFollowing the unapproved Phase-2 aerosol test in Ventilation Shaft B, HR recommends immediate suspension of Dr. Vance.\nWait—is someone knocking on the conference room glass?\nThe glass is cracking.` },
+    8: { floor: 8, meta: 'FLOOR 8 · MAINTENANCE LOG', title: 'Medical Station Alert',
+      body: `02:11 AM — Emergency First-Aid Cabinet\n\nSupply nearly exhausted. Leaving one kit on the utility bench.\nDo NOT open the west duct hatch.\nThere's a chemical residue in the air handlers on 7 and 8.\nI saw the Executive Director's badge drop near the stairs leading to 9.` },
+    9: { floor: 9, meta: 'FLOOR 9 · PERSONAL JOURNAL', title: 'CEO Desk — Torn Page',
+      body: `We never meant for it to reach the lower floors.\nWhen the containment seal failed, the board voted to lock the doors and wait for "cleanup."\n\nIf you're reading this, take my Master Keycard from the desk.\nA blonde girl just sprinted past my door toward the Floor 10 Atrium.\nTell her I'm sorry.` },
+    10: { floor: 10, meta: 'FLOOR 10 · ATRIUM CONSOLE NOTE', title: "Abi's Note",
+      body: `I bypassed the emergency skylight hatch latch.\nJust need five minutes to break the lockdown relay.\nIf you actually came up ten floors for me—you're insane, and I love you.\nWatch the shadows behind the pillars.` }
+  };
+
+  /* =========================================================================
+     EXPANDED MULTI-ROOM FLOOR PLANS (38m x 28m Interior, X in [-19,19], Z in [-14,14])
+     Every interior doorway is >= 3.2m wide for smooth over-the-shoulder camera clearance.
+  ========================================================================= */
+  const FLOOR_DEFS = [
+    { num: 1, name: 'Grand Lobby & Mailroom', floorColor: '#2e3236', floorLine: '#1a1c20', wallColor: '#4a4d50', trimColor: '#1e1f22',
+      fogColor: 0x0a0b0e, fogDensity: 0.032, ambient: 0x3b414c, lightColor: 0xdde5ee, lightInt: 1.0,
+      objective: 'Explore the Lobby & Mailroom. Take the West Stairwell up.',
+      props: [
+        // Grand Reception + Elevator alcove walls + Side Mailroom partition (wide doorways)
+        { type: 'desk', x: 2.0, z: -2.2, w: 6.4, h: 1.08, d: 1.4, color: 0x422e20, withMonitor: true },
+        { type: 'chair', x: 2.0, z: -3.6 },
+        { type: 'wall', x: -8.5, z: -6.5, w: 0.45, h: 3.4, d: 10.0 },
+        { type: 'wall', x: -8.5, z: 7.5, w: 0.45, h: 3.4, d: 8.5 },
+        { type: 'wall', x: 10.5, z: -8.5, w: 0.45, h: 3.4, d: 9.0 }, // Mailroom divider
+        { type: 'wall', x: 14.8, z: -4.0, w: 4.5, h: 3.4, d: 0.45 },
+        { type: 'desk', x: 14.6, z: -9.5, w: 4.2, h: 0.9, d: 1.3, color: 0x3d352c }, // Mail sorting counter
+        { type: 'wall', x: 18.6, z: 2.0, w: 0.5, h: 3.4, d: 6.8, glass: true }, // Chained glass front entrance
+        { type: 'plant', x: -4.5, z: -9.8 }, { type: 'plant', x: 7.5, z: -9.8 },
+        { type: 'plant', x: -4.5, z: 9.5 },  { type: 'plant', x: 12.2, z: 9.5 },
+        { type: 'bench', x: 8.2, z: 5.5, w: 3.0, h: 0.52, d: 0.9 },
+        { type: 'bench', x: -3.2, z: 6.5, w: 3.0, h: 0.52, d: 0.9 },
+        { type: 'clock', x: 2.0, y: 2.48, z: -13.7 },
+        { type: 'painting', x: -13.5, y: 2.0, z: -13.7, color: 0x2a333c },
+        { type: 'blood', x: -2.8, z: -6.2, s: 2.4 }, { type: 'blood', x: 12.8, z: -6.2, s: 1.8 }
+      ],
+      zombies: [
+        { x: 6.8, z: -6.2, mode: 'DORMANT_SLUMPED', hp: 70 },
+        { x: 14.2, z: -6.8, mode: 'IDLE_LURK', hp: 70 },
+        { x: -1.8, z: -9.2, mode: 'IDLE_LURK', hp: 70 }
+      ],
+      pickups: [{ type: 'note', noteId: 1, x: 0.4, z: -1.0 }, { type: 'handgun_ammo', amount: 6, x: 15.6, z: -8.0 }] },
+    { num: 2, name: 'Cubicle Bullpen & Offices', floorColor: '#2d323a', floorLine: '#22262d', wallColor: '#4c4f4b', trimColor: '#222423',
+      fogColor: 0x0a0d12, fogDensity: 0.042, ambient: 0x2a303a, lightColor: 0xd0e4d8, lightInt: 0.78,
+      objective: 'Cross the cubicle bullpen and hallway loop to ascend.',
+      props: [
+        // 2 corner manager offices (NE & SE) + central open cubicle bullpen
+        { type: 'wall', x: 9.0, z: -9.0, w: 0.4, h: 3.4, d: 9.0, glass: true },
+        { type: 'wall', x: 14.8, z: -4.5, w: 6.8, h: 3.4, d: 0.4 },
+        { type: 'desk', x: 14.5, z: -9.8, w: 3.4, h: 0.88, d: 1.3, color: 0x3f2d20, withMonitor: true },
+        { type: 'chair', x: 14.5, z: -11.2 },
+        { type: 'wall', x: 9.0, z: 9.0, w: 0.4, h: 3.4, d: 9.0, glass: true },
+        { type: 'wall', x: 14.8, z: 4.5, w: 6.8, h: 3.4, d: 0.4 },
+        { type: 'desk', x: 14.5, z: 9.8, w: 3.4, h: 0.88, d: 1.3, color: 0x3f2d20, withMonitor: true },
+        // Cubicle rows
+        { type: 'cubicle', x: -7.5, z: -5.5 }, { type: 'cubicle', x: -1.5, z: -5.5 }, { type: 'cubicle', x: 4.5, z: -5.5 },
+        { type: 'cubicle', x: -7.5, z: 5.2 },  { type: 'cubicle', x: -1.5, z: 5.2 },  { type: 'cubicle', x: 4.5, z: 5.2 },
+        { type: 'water_cooler', x: -13.2, z: -10.5 }, { type: 'chair', x: 1.5, z: 0.2, fallen: true },
+        { type: 'blood', x: 4.5, z: 0.4, s: 1.9 }
+      ],
+      zombies: [
+        { x: 3.2, z: -4.0, mode: 'IDLE_LURK', hp: 75 },
+        { x: 12.8, z: 8.2, mode: 'DORMANT_SLUMPED', hp: 75 },
+        { x: 12.8, z: -7.2, mode: 'IDLE_LURK', hp: 75 }
+      ],
+      pickups: [{ type: 'note', noteId: 2, x: -1.5, z: -4.1 }, { type: 'handgun_ammo', amount: 6, x: 15.8, z: 8.2 }] },
+    { num: 3, name: 'Records Wing & Archive', floorColor: '#2b2e29', floorLine: '#1c1f1b', wallColor: '#484a43', trimColor: '#20221e',
+      fogColor: 0x0b0d09, fogDensity: 0.044, ambient: 0x2c3026, lightColor: 0xe2e2b8, lightInt: 0.72,
+      objective: 'Find Marcus Hale in the Records Hideout for the Armory Keycard.',
+      props: [
+        // Records corridor + Archive stacks + Marcus's barricaded SW office
+        { type: 'wall', x: -7.5, z: 8.5, w: 0.45, h: 3.4, d: 9.8 },
+        { type: 'wall', x: -12.8, z: 3.6, w: 6.2, h: 3.4, d: 0.45 },
+        { type: 'cabinet_row', x: -4.5, z: -8.5, len: 6 },
+        { type: 'cabinet_row', x: -4.5, z: -2.5, len: 6 },
+        { type: 'cabinet_row', x: 6.5, z: -8.5, len: 5 },
+        { type: 'cabinet_row', x: 6.5, z: 3.5, len: 5 },
+        { type: 'cabinet_row', x: 6.5, z: 8.8, len: 5 },
+        { type: 'desk', x: 14.5, z: -1.0, w: 3.2, h: 0.86, d: 1.3, color: 0x3f3327, withMonitor: true },
+        { type: 'blood', x: -11.5, z: 8.8, s: 2.2 }
+      ],
+      npc: { id: 'marcus', name: 'Marcus Hale — Security Guard', x: -11.8, z: 9.8, shirtColor: 0x20344d, seated: true, gives: 'armory_keycard',
+        lines: ['Hey—keep your voice down. Those things in the archive aisles react to sound.', 'Abi? Yeah, the blonde girl ran up through here ten minutes ago. Smart kid. Didn\'t panic.', 'I got bit clearing Aisle C. Too weak to climb anymore... Take my Armory Keycard.', 'My riot shotgun is locked inside the Floor 5 Security Armory cage. Save your headshots—you\'ll need \'em.'],
+        repeatLine: 'Floor 5 Armory... use my keycard on the cage door. Find Abi and get out.' },
+      zombies: [
+        { x: 1.8, z: -5.2, mode: 'IDLE_LURK', hp: 78 },
+        { x: 11.8, z: 6.2, mode: 'DORMANT_SLUMPED', hp: 78 },
+        { x: 12.6, z: -5.8, mode: 'IDLE_LURK', hp: 78 }
+      ],
+      pickups: [{ type: 'note', noteId: 3, x: 14.2, z: 0.5 }, { type: 'handgun_ammo', amount: 8, x: 1.6, z: -11.5 }] },
+    { num: 4, name: 'Cafeteria & Breakroom', floorColor: '#3a3936', floorLine: '#232220', wallColor: '#575148', trimColor: '#282420',
+      fogColor: 0x0f0d0b, fogDensity: 0.038, ambient: 0x373028, lightColor: 0xf4dbb3, lightInt: 0.78,
+      objective: 'Search the cafeteria and speak with Diane.',
+      checker: true, c1: '#3f3e3b', c2: '#232321',
+      props: [
+        // Kitchenette wall + Vending alcove + Dining tables + Side utility room
+        { type: 'wall', x: -8.0, z: 8.5, w: 0.45, h: 3.4, d: 9.5 },
+        { type: 'vending', x: 15.8, z: -11.2 }, { type: 'vending', x: 13.5, z: -11.2 },
+        { type: 'vending', x: 11.2, z: -11.2 },
+        { type: 'desk', x: 2.0, z: -11.5, w: 8.5, h: 1.0, d: 1.4, color: 0x45413d },
+        { type: 'desk', x: -11.5, z: 7.2, w: 4.2, h: 0.9, d: 1.2, color: 0x4a3d31 },
+        { type: 'table', x: -2.0, z: -2.2 }, { type: 'table', x: 6.2, z: -2.2 },
+        { type: 'table', x: 2.2, z: 5.8 },   { type: 'table', x: 11.2, z: 5.8 },
+        { type: 'painting', x: -2.5, y: 2.0, z: -13.7, color: 0x453226 },
+        { type: 'blood', x: 4.2, z: 2.4, s: 2.0 }
+      ],
+      npc: { id: 'diane', name: 'Diane Cho — HR Coordinator', x: -12.0, z: 10.2, shirtColor: 0x5c3638, seated: true,
+        lines: ['Oh god, you\'re alive... Please don\'t turn on the overhead lights.', 'Everyone stayed late for the audit. Around 2 AM the vents started humming and people just... stopped blinking.', 'Abi came through asking for the IT Analyst on Floor 6. She took a flashlight and headed straight up.', 'Whatever you do, don\'t waste shots on their chests. Aim right between the eyes.'],
+        repeatLine: 'Be careful on Floor 5. I heard glass breaking inside the Security office.' },
+      zombies: [
+        { x: 8.8, z: -4.2, mode: 'IDLE_LURK', hp: 80 },
+        { x: 13.8, z: 7.2, mode: 'IDLE_LURK', hp: 80 },
+        { x: -3.2, z: 8.2, mode: 'DORMANT_SLUMPED', hp: 80 }
+      ],
+      pickups: [{ type: 'note', noteId: 4, x: 2.0, z: -9.8 }, { type: 'medkit', x: 15.8, z: -7.5 }, { type: 'handgun_ammo', amount: 6, x: 6.2, z: -0.9 }] },
+    { num: 5, name: 'Security Wing & Armory', floorColor: '#25292e', floorLine: '#17191d', wallColor: '#3f454d', trimColor: '#1b1f24',
+      fogColor: 0x07090d, fogDensity: 0.042, ambient: 0x222933, lightColor: 0xa2c5e0, lightInt: 0.72,
+      objective: 'Unlock the Armory Cage to recover the M870 Shotgun.',
+      props: [
+        // Guard office + Camera monitor room + NE Locked Armory Cage
+        { type: 'desk', x: -4.5, z: -9.5, w: 6.4, h: 0.95, d: 1.5, color: 0x2a2e33 },
+        { type: 'monitor_bank', x: -4.5, z: -9.8 }, { type: 'chair', x: -4.5, z: -7.5 },
+        { type: 'wall', x: -10.5, z: 8.5, w: 0.45, h: 3.4, d: 9.0 },
+        { type: 'wall', x: 7.5, z: -9.0, w: 0.35, h: 3.4, d: 8.8, cage: true },
+        { type: 'wall', x: 14.5, z: -4.8, w: 7.8, h: 3.4, d: 0.35, cage: true },
+        { type: 'armory_door', x: 9.1, z: -4.8, w: 3.0, h: 2.8, d: 0.3 },
+        { type: 'desk', x: 14.2, z: -10.5, w: 4.0, h: 0.9, d: 1.2, color: 0x33373d },
+        { type: 'blood', x: 6.2, z: -2.2, s: 2.2 }
+      ],
+      zombies: [
+        { x: 3.2, z: -1.8, mode: 'IDLE_LURK', hp: 82 },
+        { x: 13.5, z: 6.2, mode: 'DORMANT_SLUMPED', hp: 82 },
+        { x: -3.5, z: 6.8, mode: 'IDLE_LURK', hp: 82 }
+      ],
+      pickups: [{ type: 'note', noteId: 5, x: -4.5, z: -7.8 }, { type: 'shotgun', x: 13.2, z: -9.4 }, { type: 'shotgun_ammo', amount: 6, x: 15.2, z: -9.4 }, { type: 'handgun_ammo', amount: 6, x: -6.5, z: 9.8 }] },
+    { num: 6, name: 'IT Corridor & Server Room', floorColor: '#1f262e', floorLine: '#141920', wallColor: '#2d3540', trimColor: '#151920',
+      fogColor: 0x05080f, fogDensity: 0.044, ambient: 0x1a273c, lightColor: 0x72ace2, lightInt: 0.68,
+      objective: 'Find Devon Reyes in the server aisles.',
+      props: [
+        { type: 'wall', x: -8.5, z: -9.5, w: 0.4, h: 3.4, d: 7.5, glass: true },
+        { type: 'server_rack', x: -3.5, z: -8.0 }, { type: 'server_rack', x: -3.5, z: -3.5 },
+        { type: 'server_rack', x: 2.5, z: -8.0 },  { type: 'server_rack', x: 2.5, z: -3.5 },
+        { type: 'server_rack', x: 2.5, z: 4.5 },   { type: 'server_rack', x: 8.5, z: -8.0 },
+        { type: 'server_rack', x: 8.5, z: 4.5 },   { type: 'server_rack', x: 14.0, z: 4.5 },
+        { type: 'desk', x: -5.2, z: 8.2, w: 3.6, h: 0.85, d: 1.2, color: 0x262c34, withMonitor: true },
+        { type: 'blood', x: 5.5, z: 0.5, s: 1.8 }
+      ],
+      npc: { id: 'devon', name: 'Devon Reyes — Night IT Analyst', x: 14.2, z: -4.2, shirtColor: 0x2f4d4a, seated: true,
+        lines: ['Finally—someone with a weapon. Stay low near Rack C.', 'I pulled the firewall logs. The lockdown wasn\'t a fire alarm. Someone fired it from the Penthouse Atrium on Floor 10.', 'Abi came up here twenty minutes ago. She saw the executive signature and ran straight for the upper floors.', 'You\'ll need the CEO\'s Master Keycard on Floor 9 to get past the Atrium door.'],
+        repeatLine: 'Check the CEO\'s desk on Floor 9 for the Master Keycard. Hurry.' },
+      zombies: [
+        { x: -0.5, z: -5.0, mode: 'IDLE_LURK', hp: 85 },
+        { x: 5.5, z: 6.5, mode: 'IDLE_LURK', hp: 85 },
+        { x: 11.2, z: 9.2, mode: 'DORMANT_SLUMPED', hp: 85 }
+      ],
+      pickups: [{ type: 'note', noteId: 6, x: -5.2, z: 6.8 }, { type: 'shotgun_ammo', amount: 4, x: 5.5, z: -10.5 }, { type: 'handgun_ammo', amount: 6, x: -12.5, z: -9.5 }] },
+    { num: 7, name: 'Conference & HR Wing', floorColor: '#352e29', floorLine: '#211c18', wallColor: '#4c4640', trimColor: '#25201c',
+      fogColor: 0x0c0a09, fogDensity: 0.04, ambient: 0x312a25, lightColor: 0xecd9c2, lightInt: 0.72,
+      objective: 'Push past the glass boardroom and interview suites.',
+      props: [
+        { type: 'desk', x: 3.5, z: -4.5, w: 8.6, h: 0.88, d: 2.8, color: 0x3b2419 },
+        { type: 'chair', x: 0.5, z: -6.8 }, { type: 'chair', x: 3.5, z: -6.8 }, { type: 'chair', x: 6.5, z: -6.8 },
+        { type: 'chair', x: 2.4, z: -1.4, fallen: true },
+        { type: 'wall', x: -3.8, z: -8.5, w: 0.35, h: 3.4, d: 9.2, glass: true },
+        { type: 'wall', x: 11.2, z: -8.5, w: 0.35, h: 3.4, d: 9.2, glass: true },
+        { type: 'wall', x: 9.5, z: 8.2, w: 0.4, h: 3.4, d: 9.6 }, // Interview room divider
+        { type: 'painting', x: 3.5, y: 2.0, z: -13.7, color: 0x3b2824 },
+        { type: 'blood', x: 8.2, z: -1.8, s: 2.4 }, { type: 'blood', x: -1.5, z: 6.8, s: 1.8 }
+      ],
+      zombies: [
+        { x: 3.5, z: -9.5, mode: 'IDLE_LURK', hp: 85 },
+        { x: 13.8, z: 7.2, mode: 'DORMANT_SLUMPED', hp: 85 },
+        { x: -1.5, z: 7.8, mode: 'IDLE_LURK', hp: 85 }
+      ],
+      pickups: [{ type: 'note', noteId: 7, x: 3.5, z: -2.6 }, { type: 'handgun_ammo', amount: 8, x: 15.2, z: -9.8 }, { type: 'medkit', x: 15.2, z: 8.2 }] },
+    { num: 8, name: 'Maintenance & Medical Bay', floorColor: '#2c302e', floorLine: '#1b1e1c', wallColor: '#454a46', trimColor: '#1e211f',
+      fogColor: 0x090d0b, fogDensity: 0.044, ambient: 0x262e29, lightColor: 0xc5dccb, lightInt: 0.68,
+      objective: 'Survive the Maintenance Wing & Medical Bay.',
+      props: [
+        { type: 'wall', x: 2.5, z: -8.5, w: 0.45, h: 3.4, d: 9.2 }, // Medical bay divider
+        { type: 'cabinet_row', x: -6.5, z: -9.2, len: 5 },
+        { type: 'desk', x: 9.5, z: -9.5, w: 5.4, h: 0.95, d: 1.6, color: 0x4b5250 }, // Medical bay bed/bench
+        { type: 'desk', x: 9.5, z: 8.2, w: 5.2, h: 0.95, d: 1.5, color: 0x3b352c }, // Tool bench
+        { type: 'pillar', x: -1.5, z: 3.2 }, { type: 'pillar', x: 13.5, z: 0.2 },
+        { type: 'blood', x: 8.5, z: -4.2, s: 2.4 }
+      ],
+      zombies: [
+        { x: -1.5, z: -6.5, mode: 'IDLE_LURK', hp: 90 },
+        { x: 9.2, z: -2.2, mode: 'IDLE_LURK', hp: 90 },
+        { x: 4.5, z: 9.2, mode: 'DORMANT_SLUMPED', hp: 90 }
+      ],
+      pickups: [{ type: 'note', noteId: 8, x: 9.5, z: -7.8 }, { type: 'medkit', x: 7.4, z: -7.8 }, { type: 'shotgun_ammo', amount: 5, x: 10.2, z: 6.5 }, { type: 'handgun_ammo', amount: 8, x: -11.5, z: -10.8 }] },
+    { num: 9, name: 'Executive Suites & Lounge', floorColor: '#3a2224', floorLine: '#241416', wallColor: '#4c3b30', trimColor: '#241b15',
+      fogColor: 0x0d0808, fogDensity: 0.038, ambient: 0x382424, lightColor: 0xebc891, lightInt: 0.76,
+      objective: 'Find the Master Keycard on the CEO Desk.',
+      props: [
+        { type: 'wall', x: 4.5, z: -8.5, w: 0.45, h: 3.4, d: 9.2 }, // CEO Suite partition
+        { type: 'desk', x: 11.8, z: -8.5, w: 4.8, h: 0.98, d: 1.8, color: 0x3b2116, withMonitor: true },
+        { type: 'chair', x: 11.8, z: -10.4 },
+        { type: 'cabinet_row', x: 15.8, z: -5.2, len: 3 },
+        { type: 'bench', x: -4.2, z: -8.5, w: 4.2, h: 0.62, d: 1.2 },
+        { type: 'bench', x: -4.2, z: 8.2, w: 4.2, h: 0.62, d: 1.2 },
+        { type: 'pillar', x: 2.2, z: 0.2 }, { type: 'pillar', x: 2.2, z: 7.2 },
+        { type: 'painting', x: 11.8, y: 2.0, z: -13.7, color: 0x523920 },
+        { type: 'blood', x: 10.2, z: -3.2, s: 2.2 }
+      ],
+      zombies: [
+        { x: 7.8, z: -6.2, mode: 'IDLE_LURK', hp: 92 },
+        { x: 13.6, z: 4.8, mode: 'IDLE_LURK', hp: 92 },
+        { x: -1.0, z: 2.5, mode: 'DORMANT_SLUMPED', hp: 92 }
+      ],
+      pickups: [{ type: 'note', noteId: 9, x: 10.4, z: -6.8 }, { type: 'master_keycard', x: 13.2, z: -6.8 }, { type: 'shotgun_ammo', amount: 4, x: -4.2, z: -6.8 }, { type: 'handgun_ammo', amount: 8, x: -5.2, z: 9.8 }] },
+    { num: 10, name: 'Penthouse Atrium', floorColor: '#25282e', floorLine: '#15181e', wallColor: '#2d323b', trimColor: '#13161b',
+      fogColor: 0x060912, fogDensity: 0.028, ambient: 0x2b3a59, lightColor: 0xb4ccf5, lightInt: 0.88,
+      objective: 'Clear the Atrium and reach Abi!', finale: true,
+      props: [
+        { type: 'pillar', x: -6.5, z: -6.5 }, { type: 'pillar', x: 6.5, z: -6.5 },
+        { type: 'pillar', x: -6.5, z: 6.5 },  { type: 'pillar', x: 6.5, z: 6.5 },
+        { type: 'plant', x: 11.2, z: -3.5 },  { type: 'plant', x: 11.2, z: 3.5 },
+        { type: 'bench', x: 13.4, z: 0, w: 1.3, h: 0.85, d: 4.2 }, // Barricade Abi shelters behind
+        { type: 'blood', x: 2.5, z: 0.2, s: 2.8 }
+      ],
+      npc: { id: 'abi', name: 'Abi', x: 15.8, z: 0, shirtColor: 0x9b3e37, seated: false, isAbi: true,
+        lines: ['You actually came up all ten floors for me?!', 'I thought you were trapped downstairs when the shutters slammed shut... I got the atrium hatch open right here.', 'Hold my hand. The stairwell is crawling behind us—let\'s get out of Mercer Tower.'] },
+      zombies: [
+        { x: 1.5, z: -4.8, mode: 'IDLE_LURK', hp: 95 },
+        { x: 1.5, z: 4.8, mode: 'IDLE_LURK', hp: 95 },
+        { x: 8.8, z: 0.0, mode: 'IDLE_LURK', hp: 150, boss: true }
+      ],
+      pickups: [{ type: 'note', noteId: 10, x: -11.5, z: -3.5 }, { type: 'shotgun_ammo', amount: 6, x: -11.5, z: 6.8 }, { type: 'medkit', x: -11.5, z: 4.2 }] }
+  ];
+
+  /* =========================================================================
+     THREE.JS RENDERER & SCENE
+  ========================================================================= */
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 80);
+  function resize() { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); }
+  window.addEventListener('resize', resize); resize();
+
+  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  const GAME = {
+    mode: 'title', currentFloor: 1, yaw: -Math.PI / 2, pitch: -0.05,
+    playerPos: new THREE.Vector3(-16.0, 0, 0), hp: 100, maxHp: 100,
+    weapon: 'handgun', hasShotgun: false,
+    ammo: { handgun: { mag: 13, maxMag: 13, reserve: 0 }, shotgun: { mag: 0, maxMag: 6, reserve: 0 } },
+    keys: { armory_keycard: false, master_keycard: false },
+    flashlightOn: true, aiming: false, reloading: false, reloadTimer: 0, fireCooldown: 0,
+    bobTime: 0, stepTimer: 0, recoil: 0, aimBlend: 0, aimHoldTimer: 0, walkWeight: 0, hitmarkerTimer: 0, damageFlash: 0, muzzleFlashTimer: 0,
+    collectedNotes: new Set(), floorStates: {},
+    stats: { startTime: 0, shots: 0, hits: 0, headshots: 0, kills: 0 },
+    dialogueQueue: [], dialogueCallback: null, activeInteract: null,
+    pointerLocked: false, dragging: false, lastMouseX: 0, lastMouseY: 0,
+    touchEnabled: isTouchDevice, touchMoveX: 0, touchMoveY: 0, touchAimX: 0, touchAimY: 0
+  };
+
+  const keysDown = new Set();
+  const floorGroup = new THREE.Group();
+  scene.add(floorGroup);
+  let currentColliders = [], currentZombies = [], currentPickups = [], currentNPC = null, flickeringLights = [];
+  let stairsDoorPos = new THREE.Vector3(-12.6, 0, 0), armoryDoorObj = null;
+
+  /* =========================================================================
+     ULTRA-DETAILED PROTAGONIST (Auburn Curved Hair Locks + Holster + Weapons)
+  ========================================================================= */
+  const playerGroup = new THREE.Group();
+  const jacketMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.72 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x4c5561, roughness: 0.82 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b292, roughness: 0.68 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.86 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.58 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x332418, roughness: 0.48 });
+  const auburnMat = new THREE.MeshStandardMaterial({ color: 0x8f341d, roughness: 0.58 });
+  const auburnHighlightMat = new THREE.MeshStandardMaterial({ color: 0xb04829, roughness: 0.52 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x25282e, metalness: 0.82, roughness: 0.28 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc29e4a, metalness: 0.85, roughness: 0.28 });
+  const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x4c2d1a, map: woodTex, roughness: 0.65 });
+
+  // Sculpted Lathe Torso + Jacket Lapels, Collar, Zipper, Belt, Buckle, Shoulder Holster
+  const torso = new THREE.Mesh(GEO.torsoHero, jacketMat);
+  torso.scale.set(1.06, 1.0, 0.72); torso.position.y = 0.85; playerGroup.add(torso);
+  const collar = new THREE.Mesh(GEO.neck, shirtMat); collar.position.y = 1.46; playerGroup.add(collar);
+  [-0.08, 0.08].forEach(lx => {
+    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.025), jacketMat);
+    lapel.position.set(lx, 1.32, -0.155); lapel.rotation.z = lx > 0 ? -0.25 : 0.25; playerGroup.add(lapel);
+  });
+  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.44, 0.02), metalMat);
+  zipper.position.set(0, 1.12, -0.16); playerGroup.add(zipper);
+  // Belt + Buckle + Holster + Pouches
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.055, 24), beltMat);
+  belt.scale.set(1.06, 1, 0.74); belt.position.y = 0.86; playerGroup.add(belt);
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.195, 22, 16), pantsMat);
+  pelvis.scale.set(1.04, 0.68, 0.72); pelvis.position.y = 0.80; playerGroup.add(pelvis);
+  // Subtle cool rim fill near hero upper back so auburn hair & silhouette pop cleanly
+  const heroRim = new THREE.PointLight(0xd9b898, 0.45, 3.2);
+  heroRim.position.set(-0.35, 1.95, 0.95); playerGroup.add(heroRim);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.065, 0.03), brassMat);
+  buckle.position.set(0, 0.86, -0.158); playerGroup.add(buckle);
+  const holster = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.19, 0.13), beltMat);
+  holster.position.set(0.23, 0.76, 0.02); playerGroup.add(holster);
+  const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.11, 0.09), beltMat);
+  pouch.position.set(-0.22, 0.84, 0.04); playerGroup.add(pouch);
+  // Shoulder holster cross-straps visible from behind!
+  const strapL = new THREE.Mesh(makeHairLock([[-0.18, 0.94, 0.13], [-0.14, 1.24, 0.16], [-0.08, 1.44, 0.08]], 0.014), beltMat);
+  const strapR = new THREE.Mesh(makeHairLock([[ 0.18, 0.94, 0.13], [ 0.14, 1.24, 0.16], [ 0.08, 1.44, 0.08]], 0.014), beltMat);
+  playerGroup.add(strapL, strapR);
+
+  // Articulated shoulders, left arm, elbow, forearm, hand w/ fingers
+  const shL = new THREE.Mesh(GEO.shoulder, jacketMat); shL.position.set(-0.27, 1.37, 0);
+  const shR = new THREE.Mesh(GEO.shoulder, jacketMat); shR.position.set(0.27, 1.37, 0);
+  playerGroup.add(shL, shR);
+
+  const armL = new THREE.Group(); armL.position.set(-0.29, 1.34, 0);
+  const uArmL = new THREE.Mesh(GEO.upperArm, jacketMat); uArmL.position.y = -0.15;
+  const elL = new THREE.Mesh(GEO.elbow, jacketMat); elL.position.y = -0.3;
+  const fArmL = new THREE.Mesh(GEO.foreArm, jacketMat); fArmL.position.set(0, -0.44, -0.02);
+  const handL = buildArticulatedHand(skinMat, false); handL.position.set(0, -0.58, -0.04);
+  armL.add(uArmL, elL, fArmL, handL); playerGroup.add(armL);
+
+  // Sculpted head + auburn curved locks
+  const heroHead = buildSculptedHead({ skinMat, hairMat: auburnMat, hairAltMat: auburnHighlightMat, eyeColor: 0x3b6e5c, isZombie: false, hairStyle: 'auburn_hero' });
+  heroHead.position.y = 1.63; heroHead.rotation.y = Math.PI; // face forward (-Z)
+  playerGroup.add(heroHead);
+
+  // Sculpted legs + knees + cuffed boots + shoelace ridge
+  const buildHeroLeg = (side) => {
+    const lg = new THREE.Group(); lg.position.set(side * 0.115, 0.85, 0);
+    const th = new THREE.Mesh(GEO.thigh, pantsMat); th.position.y = -0.2;
+    const kn = new THREE.Mesh(GEO.knee, pantsMat); kn.position.y = -0.4;
+    const calfPivot = new THREE.Group(); calfPivot.position.set(0, -0.4, 0);
+    const cf = new THREE.Mesh(GEO.calf, pantsMat); cf.position.y = -0.19;
+    const bt = new THREE.Mesh(GEO.boot, bootMat); bt.position.set(0, -0.39, -0.04);
+    const laces = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.12), shirtMat); laces.position.set(0, -0.32, -0.08);
+    calfPivot.add(cf, bt, laces);
+    lg.add(th, kn, calfPivot);
+    lg.userData.calfPivot = calfPivot;
+    return lg;
+  };
+  const legL = buildHeroLeg(-1), legR = buildHeroLeg(1);
+  playerGroup.add(legL, legR);
+
+  // Right aiming arm + ULTRA-DETAILED Handgun & Shotgun
+  const rightArmPivot = new THREE.Group(); rightArmPivot.position.set(0.28, 1.37, -0.03);
+  const armR = new THREE.Mesh(GEO.upperArm, jacketMat); armR.rotation.x = Math.PI / 2; armR.position.set(0, 0, -0.15);
+  const elR = new THREE.Mesh(GEO.elbow, jacketMat); elR.position.set(0, 0, -0.3);
+  const fArmR = new THREE.Mesh(GEO.foreArm, jacketMat); fArmR.rotation.x = Math.PI / 2; fArmR.position.set(0, 0, -0.43);
+  const handR = buildArticulatedHand(skinMat, false); handR.position.set(0, -0.01, -0.46); handR.rotation.y = Math.PI;
+  rightArmPivot.add(armR, elR, fArmR, handR);
+
+  // Detailed 9mm Handgun (serrated slide, trigger guard, sights, laser module)
+  const handgunMesh = new THREE.Group();
+  const hgSlide = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.06, 0.25), metalMat); hgSlide.position.set(0, 0.036, -0.54);
+  const hgGrip = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.125, 0.064), bootMat); hgGrip.position.set(0, -0.038, -0.45);
+  const hgGuard = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 8, 12), metalMat); hgGuard.rotation.y = Math.PI / 2; hgGuard.position.set(0, -0.008, -0.51);
+  const hgSightF = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, 0.018), brassMat); hgSightF.position.set(0, 0.072, -0.65);
+  const hgLaser = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 10), new THREE.MeshStandardMaterial({ color: 0x3b1515, metalness: 0.8 }));
+  hgLaser.rotation.x = Math.PI / 2; hgLaser.position.set(0, -0.002, -0.61);
+  for (let i = 0; i < 4; i++) {
+    const ser = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.044, 0.008), bootMat);
+    ser.position.set(0, 0.038, -0.44 - i * 0.018); handgunMesh.add(ser);
+  }
+  handgunMesh.add(hgSlide, hgGrip, hgGuard, hgSightF, hgLaser);
+  rightArmPivot.add(handgunMesh);
+
+  // Detailed M870 Shotgun (barrel bore, receiver, ejector port, ridged pump, stock)
+  const shotgunMesh = new THREE.Group();
+  const sgReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.088, 0.22), metalMat); sgReceiver.position.set(0, 0.022, -0.46);
+  const sgEject = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.032, 0.085), brassMat); sgEject.position.set(0, 0.03, -0.48);
+  const sgBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.62, 16), metalMat); sgBarrel.rotation.x = Math.PI / 2; sgBarrel.position.set(0, 0.036, -0.78);
+  const sgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.48, 14), metalMat); sgTube.rotation.x = Math.PI / 2; sgTube.position.set(0, -0.005, -0.71);
+  const sgStock = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.11, 0.34), woodDarkMat); sgStock.position.set(0, -0.012, -0.25);
+  const sgPump = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.19, 16), woodDarkMat); sgPump.rotation.x = Math.PI / 2; sgPump.position.set(0, -0.008, -0.68);
+  for (let i = 0; i < 5; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.004, 6, 14), bootMat);
+    rib.position.set(0, -0.008, -0.61 - i * 0.032); shotgunMesh.add(rib);
+  }
+  shotgunMesh.add(sgReceiver, sgEject, sgBarrel, sgTube, sgStock, sgPump);
+  shotgunMesh.visible = false;
+  rightArmPivot.add(shotgunMesh);
+
+  const muzzleLight = new THREE.PointLight(0xffaa44, 0, 15); muzzleLight.position.set(0, 0.04, -0.92); rightArmPivot.add(muzzleLight);
+  playerGroup.add(rightArmPivot); scene.add(playerGroup);
+
+  const flashlight = new THREE.SpotLight(0xfff0d4, 4.8, 28, Math.PI * 0.23, 0.46, 1.18);
+  const flashTarget = new THREE.Object3D(); scene.add(flashlight, flashTarget); flashlight.target = flashTarget;
+
+  const laserLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -5)]),
+    new THREE.LineBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.8 })
+  );
+  scene.add(laserLine);
+  const laserDot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+  scene.add(laserDot);
+
+  /* =========================================================================
+     ULTRA-DETAILED PROPS, ZOMBIES, AND ABI (BLONDE GIRL)
+  ========================================================================= */
+  function addCollider(x, z, w, d) { currentColliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }); }
+  function addBoxProp(w, h, d, x, y, z, color, matOpts = {}, collide = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78 }, matOpts)));
+    mesh.position.set(x, y, z); floorGroup.add(mesh);
+    if (collide) addCollider(x, z, w, d); return mesh;
+  }
+
+  function createDetailedDesk(p) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: p.color || 0x3b2c20, map: woodTex, roughness: 0.68 });
+    registerPBRTarget('wood', mat, 'wood_desk', 2, 1, 0.4);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.08, p.d), mat); top.position.y = p.h; g.add(top);
+    const mod = new THREE.Mesh(new THREE.BoxGeometry(p.w - 0.14, p.h - 0.08, p.d - 0.18), mat); mod.position.y = (p.h - 0.08) / 2; g.add(mod);
+    // Silver drawer handles on front side
+    for (let s = -1; s <= 1; s += 2) {
+      if (p.w > 2.8) {
+        for (let r = 0; r < 2; r++) {
+          const hnd = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.032, 0.045), metalMat);
+          hnd.position.set(s * (p.w * 0.34), 0.32 + r * 0.34, p.d / 2 - 0.06); g.add(hnd);
+        }
+      }
+    }
+    // Coffee mug w/ handle + skewed paper stack + stapler
+    const mug = new THREE.Mesh(GEO.mug, new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.35 }));
+    mug.position.set(-p.w * 0.25, p.h + 0.085, p.d * 0.15); g.add(mug);
+    const mH = new THREE.Mesh(GEO.mugHandle, new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.35 }));
+    mH.position.set(-p.w * 0.25 + 0.045, p.h + 0.085, p.d * 0.15); g.add(mH);
+    for (let k = 0; k < 4; k++) {
+      const sheet = new THREE.Mesh(GEO.debrisPaper, new THREE.MeshStandardMaterial({ color: 0xe6dfd0, side: THREE.DoubleSide }));
+      sheet.rotation.x = -Math.PI / 2; sheet.rotation.z = (Math.random() - 0.5) * 0.35;
+      sheet.position.set(-p.w * 0.12, p.h + 0.045 + k * 0.008, p.d * 0.05); g.add(sheet);
+    }
+    if (p.withMonitor) {
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.22), metalMat); stand.position.set(0.6, p.h + 0.06, -0.1);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.18, 12), metalMat); neck.position.set(0.6, p.h + 0.16, -0.12);
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.48, 0.12), new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.45 }));
+      bezel.position.set(0.6, p.h + 0.38, -0.1);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.38), new THREE.MeshStandardMaterial({ color: 0x0b1f19, emissive: 0x154d38 }));
+      scr.position.set(0.6, p.h + 0.38, -0.036);
+      const kb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.032, 0.17), new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.6 }));
+      kb.position.set(0.6, p.h + 0.056, 0.24);
+      g.add(stand, neck, bezel, scr, kb);
+    }
+    g.position.set(p.x, 0, p.z); floorGroup.add(g); addCollider(p.x, p.z, p.w, p.d);
+  }
+
+  function createErgonomicChair(x, z, fallen = false) {
+    const g = new THREE.Group();
+    const plastic = new THREE.MeshStandardMaterial({ color: 0x181a1e, roughness: 0.65 });
+    const fabric = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.9 });
+    // 5-star caster base + wheels
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.045), plastic);
+      spoke.rotation.y = -a; spoke.position.set(Math.cos(a) * 0.15, 0.08, Math.sin(a) * 0.15); g.add(spoke);
+      const wheel = new THREE.Mesh(GEO.casterWheel, plastic); wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(Math.cos(a) * 0.29, 0.03, Math.sin(a) * 0.29); g.add(wheel);
+    }
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.38, 12), metalMat); cyl.position.y = 0.27; g.add(cyl);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.46), fabric); seat.position.y = 0.48; g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.07), fabric); back.position.set(0, 0.78, 0.21); back.rotation.x = -0.1; g.add(back);
+    [-0.26, 0.26].forEach(ax => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.3), plastic); arm.position.set(ax, 0.66, 0.04); g.add(arm);
+    });
+    if (fallen) { g.rotation.z = 1.48; g.rotation.y = 0.6; g.position.set(x, 0.26, z); }
+    else g.position.set(x, 0, z);
+    floorGroup.add(g);
+  }
+
+  function createDetailedPlant(x, z) {
+    const g = new THREE.Group();
+    const pot = new THREE.Mesh(GEO.pot, new THREE.MeshStandardMaterial({ color: 0x3b332d, roughness: 0.78 }));
+    const soil = new THREE.Mesh(new THREE.CircleGeometry(0.32, 18), new THREE.MeshStandardMaterial({ color: 0x1a1511, roughness: 0.98 }));
+    soil.rotation.x = -Math.PI / 2; soil.position.y = 0.56;
+    g.add(pot, soil);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c4226, roughness: 0.68, side: THREE.DoubleSide });
+    for (let i = 0; i < 20; i++) {
+      const lf = new THREE.Mesh(GEO.leaf, leafMat);
+      lf.rotation.y = (i / 20) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      lf.rotation.x = -0.25 + (i % 3) * 0.22;
+      lf.scale.setScalar(0.8 + Math.random() * 0.45);
+      lf.position.y = 0.55; g.add(lf);
+    }
+    g.position.set(x, 0, z); floorGroup.add(g); addCollider(x, z, 0.72, 0.72);
+  }
+
+  function createExitSign(x, y, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.38, 0.16), new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.55 })));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.18), new THREE.MeshBasicMaterial({ color: 0x24a350 })));
+    const sconce = new THREE.PointLight(0xe69f42, 0.76, 8); sconce.position.set(0.35, -0.5, 0); g.add(sconce);
+    g.position.set(x, y, z); g.rotation.y = rotY; floorGroup.add(g);
+  }
+
+  function createZombieMesh(isBoss = false) {
+    const g = new THREE.Group();
+    const scale = isBoss ? 1.18 : 1.0;
+    const suitColor = isBoss ? 0x1d1719 : [0x2e343b, 0x3a3731, 0x2b3939, 0x3c2e2e][Math.floor(Math.random() * 4)];
+    const suitMat = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.88 });
+    const zSkin = new THREE.MeshStandardMaterial({ map: zombieSkinTex, bumpMap: zombieSkinBump, bumpScale: 0.03, roughness: 0.74 });
+    const bloodMat = new THREE.MeshStandardMaterial({ color: 0x5c0c0c, roughness: 0.58 });
+
+    const bodyPivot = new THREE.Group(); g.add(bodyPivot);
+    const torsoM = new THREE.Mesh(GEO.torsoZombie, suitMat);
+    torsoM.scale.set(1.06, 1.0, 0.74); torsoM.position.y = 0.78; bodyPivot.add(torsoM);
+
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.28), new THREE.MeshStandardMaterial({ color: isBoss ? 0x4f1212 : 0x8e918a, roughness: 0.9 }));
+    shirt.position.set(0, 1.12, 0.02); bodyPivot.add(shirt);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.34, 0.295), new THREE.MeshStandardMaterial({ color: isBoss ? 0x240808 : 0x5c2020 }));
+    tie.position.set(0, 1.06, 0.02); tie.rotation.z = 0.1; bodyPivot.add(tie);
+    const blood = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.18, 0.31), bloodMat);
+    blood.position.set(0.03, 1.0, 0.02); bodyPivot.add(blood);
+
+    // Legs with articulated knee spheres
+    [-0.11, 0.11].forEach((lx, idx) => {
+      const th = new THREE.Mesh(GEO.thigh, suitMat); th.position.set(lx, 0.62, idx === 1 ? 0.03 : 0);
+      const kn = new THREE.Mesh(GEO.knee, suitMat); kn.position.set(lx, 0.42, idx === 1 ? 0.04 : 0);
+      const cf = new THREE.Mesh(GEO.calf, suitMat); cf.position.set(lx, 0.22, idx === 1 ? 0.02 : 0);
+      const bt = new THREE.Mesh(GEO.boot, bootMat); bt.position.set(lx, 0.055, 0.04);
+      bodyPivot.add(th, kn, cf, bt);
+    });
+
+    const headM = buildSculptedHead({ skinMat: zSkin, hairMat: new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.95 }), hairAltMat: new THREE.MeshStandardMaterial({ color: 0x1c1713 }), eyeColor: isBoss ? 0xff4530 : 0xd4cc9e, isZombie: true, hairStyle: 'zombie' });
+    headM.position.set(0, 1.56, 0.06); headM.rotation.z = (Math.random() - 0.5) * 0.3; bodyPivot.add(headM);
+
+    const makeArm = (side) => {
+      const ag = new THREE.Group(); ag.position.set(side * 0.26, 1.32, 0.02);
+      const sh = new THREE.Mesh(GEO.shoulder, suitMat); sh.scale.setScalar(0.85);
+      const up = new THREE.Mesh(GEO.upperArm, suitMat); up.rotation.x = Math.PI / 2; up.position.set(0, 0, 0.15);
+      const el = new THREE.Mesh(GEO.elbow, suitMat); el.position.set(0, -0.02, 0.3);
+      const fr = new THREE.Mesh(GEO.foreArm, zSkin); fr.rotation.x = Math.PI / 2; fr.position.set(0, -0.04, 0.44);
+      const hd = buildArticulatedHand(zSkin, true); hd.position.set(0, -0.04, 0.58);
+      ag.add(sh, up, el, fr, hd); return ag;
+    };
+    const armL = makeArm(-1); armL.rotation.x = -0.14;
+    const armR = makeArm(1); armR.rotation.x = -0.22;
+    bodyPivot.add(armL, armR);
+
+    g.scale.setScalar(scale);
+    g.userData = { bodyPivot, headM, armL, armR, scale };
+    return g;
+  }
+
+  function createNPCMesh(cfg) {
+    const g = new THREE.Group();
+    const shirt = new THREE.MeshStandardMaterial({ color: cfg.shirtColor, roughness: 0.8 });
+    const pants = new THREE.MeshStandardMaterial({ color: cfg.isAbi ? 0x243040 : 0x1d2026, roughness: 0.86 });
+    const skin = new THREE.MeshStandardMaterial({ color: cfg.isAbi ? 0xe6c3a4 : 0xd4aa8a, roughness: 0.68 });
+    const blonde = new THREE.MeshStandardMaterial({ color: 0xe6c36b, roughness: 0.54 });
+    const blondeAlt = new THREE.MeshStandardMaterial({ color: 0xf2d688, roughness: 0.48 });
+    const darkHair = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.82 });
+
+    const yOff = cfg.seated ? -0.35 : 0;
+    const torsoM = new THREE.Mesh(GEO.torsoHero, shirt);
+    torsoM.scale.set(cfg.isAbi ? 0.94 : 1.04, 0.96, 0.72); torsoM.position.y = 0.8 + yOff; g.add(torsoM);
+
+    [-0.1, 0.1].forEach(lx => {
+      const th = new THREE.Mesh(GEO.thigh, pants); th.position.set(lx, cfg.seated ? 0.24 : 0.6, cfg.seated ? 0.14 : 0);
+      if (cfg.seated) th.rotation.x = Math.PI / 2;
+      const cf = new THREE.Mesh(GEO.calf, pants); cf.position.set(lx, cfg.seated ? 0.16 : 0.22, cfg.seated ? 0.34 : 0);
+      g.add(th, cf);
+    });
+
+    if (cfg.isAbi) {
+      // Sculpted cream scarf ring + draped curved ends
+      const scarfMat = new THREE.MeshStandardMaterial({ color: 0xe8ddc6, roughness: 0.86 });
+      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.042, 14, 24), scarfMat);
+      scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.40 + yOff; g.add(scarf);
+      const tail1 = new THREE.Mesh(makeHairLock([[0.06, 1.38, 0.11], [0.09, 1.2, 0.16], [0.07, 1.02, 0.15]], 0.026), scarfMat);
+      const tail2 = new THREE.Mesh(makeHairLock([[-0.06, 1.38, 0.11], [-0.08, 1.24, 0.15], [-0.05, 1.08, 0.13]], 0.024), scarfMat);
+      g.add(tail1, tail2);
+    }
+
+    const headM = buildSculptedHead({
+      skinMat: skin, hairMat: cfg.isAbi ? blonde : darkHair, hairAltMat: cfg.isAbi ? blondeAlt : darkHair,
+      eyeColor: cfg.isAbi ? 0x3b74a8 : 0x382d24, isZombie: false, hairStyle: cfg.isAbi ? 'abi_blonde' : 'auburn_hero'
+    });
+    headM.position.y = 1.56 + yOff; g.add(headM);
+
+    const l = new THREE.PointLight(cfg.isAbi ? 0xffd296 : 0xd8d0b0, 1.75, 9.5); l.position.set(0, 1.95, 0.6); g.add(l);
+    g.position.set(cfg.x, 0, cfg.z); g.lookAt(0, 0, 0); floorGroup.add(g); return g;
+  }
+
+  function createPickupMesh(p) {
+    const g = new THREE.Group();
+    if (p.type === 'note') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.44), new THREE.MeshStandardMaterial({ color: 0xefe7cf, emissive: 0x3b331d, roughness: 0.9 }));
+      m.position.y = 0.08; m.rotation.y = Math.random() * 0.5; g.add(m);
+    } else if (p.type === 'handgun_ammo') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.22), new THREE.MeshStandardMaterial({ color: 0xc29e4a, emissive: 0x3b2c0a, roughness: 0.5 }));
+      m.position.y = 0.16; g.add(m);
+    } else if (p.type === 'shotgun_ammo') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.24), new THREE.MeshStandardMaterial({ color: 0xb02e28, emissive: 0x3b0c0a, roughness: 0.5 }));
+      m.position.y = 0.16; g.add(m);
+    } else if (p.type === 'shotgun') {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.92, 16), metalMat); b.rotation.z = Math.PI / 2; b.position.y = 0.42;
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.09), woodDarkMat); st.position.set(-0.35, 0.42, 0); g.add(b, st);
+    } else if (p.type === 'medkit') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.3), new THREE.MeshStandardMaterial({ color: 0xdce6df, emissive: 0x163d28, roughness: 0.45 }));
+      m.position.y = 0.18; g.add(m);
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.06), new THREE.MeshBasicMaterial({ color: 0x30b868 }));
+      cross.position.y = 0.18; g.add(cross);
+    } else {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.18), new THREE.MeshStandardMaterial({ color: 0xf2c95c, emissive: 0x6e5108, roughness: 0.3 }));
+      m.position.y = 0.22; g.add(m);
+    }
+    const glow = new THREE.PointLight(p.type === 'medkit' ? 0x45e084 : p.type === 'shotgun_ammo' ? 0xff4b42 : 0xf2d38a, 0.65, 3.8);
+    glow.position.y = 0.42; g.add(glow); g.position.set(p.x, 0, p.z); floorGroup.add(g); return g;
+  }
+
+  /* =========================================================================
+     BUILD & LOAD FLOOR (Architectural Trim + Instanced Debris)
+  ========================================================================= */
+  function getFloorState(num) {
+    if (!GAME.floorStates[num]) GAME.floorStates[num] = { deadZombies: new Set(), picked: new Set(), armoryOpen: false };
+    return GAME.floorStates[num];
+  }
+  const sharedGeoSet = new Set(Object.values(GEO));
+  function clearFloorGroup() {
+    floorGroup.traverse(obj => {
+      if (obj.isMesh && obj.geometry && !sharedGeoSet.has(obj.geometry)) obj.geometry.dispose();
+    });
+    while (floorGroup.children.length > 0) floorGroup.remove(floorGroup.children[0]);
+    currentColliders = []; currentZombies = []; currentPickups = []; currentNPC = null; flickeringLights = []; armoryDoorObj = null;
+  }
+
+  function loadFloor(num, spawnX = -16.0, spawnZ = 0, spawnYaw = -Math.PI / 2) {
+    clearFloorGroup(); clearFloorMixers(); GAME.currentFloor = num;
+    activePBRTargets.floor = []; activePBRTargets.wall = []; activePBRTargets.wood = [];
+    const def = FLOOR_DEFS[num - 1], st = getFloorState(num);
+    scene.fog = new THREE.FogExp2(def.fogColor, def.fogDensity);
+    scene.background = new THREE.Color(def.fogColor);
+
+    const W = 38.0, D = 28.0, H = 3.4;
+    const fTex = def.checker ? makeCheckerTex(def.c1, def.c2) : makeFloorTex(def.floorColor, def.floorLine, 'rgba(0,0,0,0.42)');
+    const floorMat = new THREE.MeshStandardMaterial({ map: fTex, bumpMap: floorBumpTex, bumpScale: 0.03, roughness: 0.82, metalness: def.num === 1 ? 0.24 : 0.06 });
+    const floorTexKey = [1, 4, 5, 6, 8, 10].includes(def.num) ? 'floor_tile' : 'floor_carpet';
+    registerPBRTarget('floor', floorMat, floorTexKey, 10, 8, 0.55);
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat);
+    floorMesh.rotation.x = -Math.PI / 2; floorGroup.add(floorMesh);
+
+    const ceilMat = def.finale ? new THREE.MeshBasicMaterial({ color: 0x0b101d }) : new THREE.MeshStandardMaterial({ map: ceilingTex, roughness: 0.94 });
+    const ceilMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ceilMat);
+    ceilMesh.rotation.x = Math.PI / 2; ceilMesh.position.y = H; floorGroup.add(ceilMesh);
+
+    const wTex = makeWallTex(def.wallColor, def.trimColor, 0.28);
+    const wMat = new THREE.MeshStandardMaterial({ map: wTex, bumpMap: wallBumpTex, bumpScale: 0.022, roughness: 0.88 });
+    registerPBRTarget('wall', wMat, 'wall_drywall', 10, 1.5, 0.45);
+    const addWall = (w, d, x, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wMat);
+      m.position.set(x, H / 2, z); floorGroup.add(m); addCollider(x, z, w, d);
+    };
+    addWall(W, 0.5, 0, -D / 2); addWall(W, 0.5, 0, D / 2); addWall(0.5, D, -W / 2, 0); addWall(0.5, D, W / 2, 0);
+
+    // Architectural trim: baseboards, crown molding, louvered AC vents, sprinklers
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.65 });
+    [[-D/2 + 0.28, W], [D/2 - 0.28, W]].forEach(([tz, tw]) => {
+      const bb = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.14, 0.08), trimMat); bb.position.set(0, 0.07, tz);
+      const cr = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.12, 0.1), trimMat); cr.position.set(0, H - 0.06, tz);
+      floorGroup.add(bb, cr);
+    });
+    const spInst = new THREE.InstancedMesh(GEO.sprinkler, metalMat, 6);
+    const dummy = new THREE.Object3D();
+    [[-8, -5], [0, -5], [8, -5], [-8, 5], [0, 5], [8, 5]].forEach(([sx, sz], i) => {
+      dummy.position.set(sx, H - 0.03, sz); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      spInst.setMatrixAt(i, dummy.matrix);
+    });
+    floorGroup.add(spInst);
+
+    // Scattered floor debris (papers + brass casings) via InstancedMesh
+    const paperInst = new THREE.InstancedMesh(GEO.debrisPaper, new THREE.MeshStandardMaterial({ color: 0xd9d2c0, side: THREE.DoubleSide }), 18);
+    for (let i = 0; i < 18; i++) {
+      dummy.position.set((Math.random() - 0.5) * 22, 0.012, (Math.random() - 0.5) * 16);
+      dummy.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI); dummy.updateMatrix();
+      paperInst.setMatrixAt(i, dummy.matrix);
+    }
+    floorGroup.add(paperInst);
+
+    // Detailed West Stairwell Doorframe (beveled jambs, hinges, kickplate, lever handle, keycard reader)
+    const fTop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 2.1), metalMat); fTop.position.set(-W / 2 + 0.34, 2.59, 0);
+    const fL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.58, 0.14), metalMat); fL.position.set(-W / 2 + 0.34, 1.29, -0.98);
+    const fR = fL.clone(); fR.position.z = 0.98;
+    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 1.82), new THREE.MeshStandardMaterial({ color: 0x2c3430, metalness: 0.45, roughness: 0.55 }));
+    doorMesh.position.set(-W / 2 + 0.32, 1.25, 0);
+    const kick = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.36, 1.72), metalMat); kick.position.set(-W / 2 + 0.33, 0.22, 0);
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.2), brassMat); lever.position.set(-W / 2 + 0.46, 1.05, 0.65);
+    const reader = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.14), new THREE.MeshStandardMaterial({ color: 0x15181c, emissive: 0x1c5c30 }));
+    reader.position.set(-W / 2 + 0.36, 1.25, 1.22);
+    floorGroup.add(fTop, fL, fR, doorMesh, kick, lever, reader);
+    stairsDoorPos.set(-W / 2 + 0.6, 0, 0);
+    createExitSign(-W / 2 + 0.42, 2.88, 0, Math.PI / 2);
+
+    floorGroup.add(new THREE.AmbientLight(def.ambient, 1.15));
+    const hemi = new THREE.HemisphereLight(def.lightColor, 0x111216, 0.32); floorGroup.add(hemi);
+
+    const fixtureCoords = [[-12, -7], [0, -7], [12, -7], [-12, 7], [0, 7], [12, 7], [0, 0]];
+    fixtureCoords.forEach(([fx, fz], idx) => {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.09, 0.5), metalMat);
+      housing.position.set(fx, H - 0.045, fz); floorGroup.add(housing);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.06, 0.34), new THREE.MeshBasicMaterial({ color: def.lightColor }));
+      strip.position.set(fx, H - 0.09, fz); floorGroup.add(strip);
+      const pl = new THREE.PointLight(def.lightColor, def.lightInt, 15, 1.42);
+      pl.position.set(fx, H - 0.42, fz); floorGroup.add(pl);
+      if (idx === 1 || idx === 3) flickeringLights.push({ light: pl, strip, base: def.lightInt, phase: Math.random() * 10 });
+    });
+
+    if (def.finale) {
+      const beacon = new THREE.PointLight(0xff2b22, 1.4, 22); beacon.position.set(0, 2.9, 0); floorGroup.add(beacon);
+      flickeringLights.push({ light: beacon, strip: null, base: 1.4, phase: 0, pulse: true });
+    }
+
+    def.props.forEach(p => {
+      if (p.type === 'desk' || p.type === 'bench') createDetailedDesk(p);
+      else if (p.type === 'chair') createErgonomicChair(p.x, p.z, !!p.fallen);
+      else if (p.type === 'wall') {
+        const opts = p.glass ? { transparent: true, opacity: 0.3, metalness: 0.45, roughness: 0.18 } : p.cage ? { transparent: true, opacity: 0.54, metalness: 0.72, roughness: 0.38 } : {};
+        const wm = addBoxProp(p.w, p.h, p.d, p.x, p.h / 2, p.z, p.glass ? 0x6f8fa8 : p.cage ? 0x353c42 : 0x45474a, opts);
+        if (!p.glass && !p.cage && wm && wm.material) {
+          registerPBRTarget('wall', wm.material, 'wall_drywall', Math.max(1, Math.round(Math.max(p.w, p.d) / 3.5)), 1.5, 0.45);
+        }
+      } else if (p.type === 'armory_door') {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), new THREE.MeshStandardMaterial({ color: 0x543f2a, metalness: 0.68, roughness: 0.38, transparent: true, opacity: 0.8 }));
+        mesh.position.set(p.x, p.h / 2, p.z); floorGroup.add(mesh);
+        if (!st.armoryOpen) {
+          armoryDoorObj = { mesh, x: p.x, z: p.z, w: p.w, d: p.d, collider: { minX: p.x - p.w / 2, maxX: p.x + p.w / 2, minZ: p.z - p.d / 2, maxZ: p.z + p.d / 2 } };
+          currentColliders.push(armoryDoorObj.collider);
+        } else mesh.visible = false;
+      } else if (p.type === 'cubicle') {
+        addBoxProp(2.6, 1.48, 0.14, p.x, 0.74, p.z - 0.9, 0x52575c);
+        addBoxProp(0.14, 1.48, 1.8, p.x - 1.25, 0.74, p.z, 0x52575c);
+        createDetailedDesk({ x: p.x, z: p.z - 0.4, w: 2.3, h: 0.76, d: 0.9, color: 0x3c342b, withMonitor: true });
+      } else if (p.type === 'cabinet_row') {
+        for (let i = 0; i < p.len; i++) {
+          const cx = p.x + i * 0.95;
+          addBoxProp(0.9, 1.72, 0.75, cx, 0.86, p.z, 0x3e473f, { metalness: 0.45, roughness: 0.5 });
+          for (let r = 0; r < 3; r++) {
+            addBoxProp(0.26, 0.04, 0.04, cx, 0.45 + r * 0.48, p.z + 0.39, 0xadb4b8, { metalness: 0.82 }, false);
+            addBoxProp(0.16, 0.07, 0.02, cx, 0.54 + r * 0.48, p.z + 0.38, 0xdfd8c6, {}, false);
+          }
+        }
+      } else if (p.type === 'server_rack') {
+        addBoxProp(1.4, 2.42, 0.95, p.x, 1.21, p.z, 0x161b22, { metalness: 0.72, roughness: 0.32 });
+        for (let r = 0; r < 5; r++) {
+          const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.04), new THREE.MeshBasicMaterial({ color: (r + Math.floor(p.x)) % 2 === 0 ? 0x26d96a : 0xff3b30 }));
+          led.position.set(p.x + 0.32, 0.8 + r * 0.32, p.z + 0.49); floorGroup.add(led);
+        }
+        const cable = new THREE.Mesh(makeHairLock([[p.x - 0.3, 0.1, p.z + 0.5], [p.x - 0.25, 1.2, p.z + 0.56], [p.x - 0.3, 2.35, p.z + 0.48]], 0.025), new THREE.MeshStandardMaterial({ color: 0x1c2530 }));
+        floorGroup.add(cable);
+      } else if (p.type === 'vending') {
+        addBoxProp(1.3, 2.18, 0.95, p.x, 1.09, p.z, 0x233342, { metalness: 0.35 });
+        const front = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 2.02), new THREE.MeshBasicMaterial({ map: vendingFrontTex }));
+        front.position.set(p.x, 1.09, p.z + 0.485); floorGroup.add(front);
+      } else if (p.type === 'water_cooler') {
+        addBoxProp(0.45, 1.22, 0.45, p.x, 0.61, p.z, 0xc8d0d6);
+        const jug = new THREE.Mesh(GEO.jug, new THREE.MeshStandardMaterial({ color: 0x5ca4d6, transparent: true, opacity: 0.68, roughness: 0.18 }));
+        jug.position.set(p.x, 1.22, p.z); floorGroup.add(jug);
+      } else if (p.type === 'table') {
+        const tm = addBoxProp(1.8, 0.08, 1.2, p.x, 0.74, p.z, 0x5c5348, { map: woodTex });
+        if (tm && tm.material) registerPBRTarget('wood', tm.material, 'wood_desk', 2, 1, 0.4);
+        addBoxProp(0.14, 0.72, 0.14, p.x, 0.36, p.z, 0x2c2e33, { metalness: 0.6 }, true);
+      } else if (p.type === 'plant') createDetailedPlant(p.x, p.z);
+      else if (p.type === 'pillar') {
+        const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.50, H, 20), new THREE.MeshStandardMaterial({ color: 0x32363d, roughness: 0.72, metalness: 0.15 }));
+        pm.position.set(p.x, H / 2, p.z); floorGroup.add(pm); addCollider(p.x, p.z, 0.96, 0.96);
+        const capB = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.58, 0.18, 20), metalMat); capB.position.set(p.x, 0.09, p.z);
+        const capT = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.54, 0.16, 20), metalMat); capT.position.set(p.x, H - 0.08, p.z);
+        floorGroup.add(capB, capT);
+      }
+      else if (p.type === 'monitor_bank') {
+        for (let i = -1; i <= 1; i++) {
+          const scr = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.12), new THREE.MeshStandardMaterial({ color: 0x12261e, emissive: 0x21633e }));
+          scr.position.set(p.x + i * 1.35, 1.25, p.z); floorGroup.add(scr);
+        }
+      } else if (p.type === 'clock') {
+        const cm = new THREE.Mesh(new THREE.CircleGeometry(0.34, 24), new THREE.MeshBasicMaterial({ map: clockTex }));
+        cm.position.set(p.x, p.y, p.z); floorGroup.add(cm);
+      } else if (p.type === 'painting') {
+        addBoxProp(1.7, 1.1, 0.08, p.x, p.y, p.z, 0x241d17, {}, false);
+        const art = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.9), new THREE.MeshStandardMaterial({ color: p.color || 0x333b42, roughness: 0.9 }));
+        art.position.set(p.x, p.y, p.z + 0.045); floorGroup.add(art);
+      } else if (p.type === 'blood') {
+        const bm = new THREE.Mesh(new THREE.PlaneGeometry(p.s, p.s), new THREE.MeshBasicMaterial({ map: bloodTex, transparent: true, depthWrite: false }));
+        bm.rotation.x = -Math.PI / 2; bm.position.set(p.x, 0.015, p.z); floorGroup.add(bm);
+      }
+    });
+
+    def.zombies.forEach((zCfg, i) => {
+      const dead = st.deadZombies.has(i);
+      const mesh = createZombieMesh(zCfg.boss);
+      mesh.position.set(zCfg.x, 0, zCfg.z); floorGroup.add(mesh);
+      const zObj = { idx: i, mesh, x: zCfg.x, z: zCfg.z, hp: zCfg.hp, maxHp: zCfg.hp, boss: !!zCfg.boss, state: dead ? 'DEAD' : zCfg.mode, attackCd: 0, staggerTimer: 0, groanTimer: 2 + Math.random() * 6, animPhase: Math.random() * 6.28 };
+      if (dead) { mesh.userData.bodyPivot.rotation.x = -Math.PI / 2; mesh.userData.bodyPivot.position.y = 0.14; }
+      else if (zObj.state === 'DORMANT_SLUMPED') { mesh.userData.bodyPivot.position.y = -0.68; mesh.userData.bodyPivot.rotation.x = 0.42; }
+      currentZombies.push(zObj);
+    });
+
+    if (def.npc) currentNPC = { cfg: def.npc, mesh: createNPCMesh(def.npc), talked: false };
+    def.pickups.forEach((p, i) => { if (!st.picked.has(i)) currentPickups.push({ idx: i, data: p, mesh: createPickupMesh(p) }); });
+
+    refreshSceneWithLoadedAssets();
+    GAME.playerPos.set(spawnX, 0, spawnZ); GAME.yaw = spawnYaw; updateHUD();
+  }
+
+  /* =========================================================================
+     COLLISION, RAYCAST & COMBAT
+  ========================================================================= */
+  function resolveCircleAABB(x, z, r) {
+    let nx = x, nz = z;
+    for (let i = 0; i < currentColliders.length; i++) {
+      const b = currentColliders[i], cx = Math.max(b.minX, Math.min(nx, b.maxX)), cz = Math.max(b.minZ, Math.min(nz, b.maxZ));
+      const dx = nx - cx, dz = nz - cz, d2 = dx * dx + dz * dz;
+      if (d2 < r * r) { const d = Math.sqrt(d2); if (d > 0.0001) { nx += (dx / d) * (r - d); nz += (dz / d) * (r - d); } else nx += r; }
+    }
+    return { x: Math.max(-18.4, Math.min(18.4, nx)), z: Math.max(-13.4, Math.min(13.4, nz)) };
+  }
+  function pointInsideAnyWall(x, z, pad = 0.22) {
+    if (x < -18.7 + pad || x > 18.7 - pad || z < -13.7 + pad || z > 13.7 - pad) return true;
+    for (let i = 0; i < currentColliders.length; i++) {
+      const b = currentColliders[i]; if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) return true;
+    }
+    return false;
+  }
+
+  const particles = [];
+  function spawnBloodBurst(pos, isHead) {
+    const count = isHead ? 12 : 6;
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: isHead ? 0xb81414 : 0x6b0b0b }));
+      m.position.copy(pos); scene.add(m);
+      particles.push({ mesh: m, vx: (Math.random() - 0.5) * 3.2, vy: Math.random() * 2.4 + 0.5, vz: (Math.random() - 0.5) * 3.2, life: 0.35 + Math.random() * 0.2 });
+    }
+  }
+
+  function getAimRay(spread = 0) {
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+    if (spread > 0) { dir.x += (Math.random() - 0.5) * spread; dir.y += (Math.random() - 0.5) * spread; dir.z += (Math.random() - 0.5) * spread; dir.normalize(); }
+    return { origin: camera.position.clone(), dir };
+  }
+
+  function raycastShot(origin, dir, maxDist = 26) {
+    let bestZ = null, bestT = maxDist, bestHead = false, hitPos = origin.clone().addScaledVector(dir, maxDist);
+    for (let t = 0.5; t < maxDist; t += 0.22) {
+      const px = origin.x + dir.x * t, py = origin.y + dir.y * t, pz = origin.z + dir.z * t;
+      if (py <= 0.05 || py >= 3.35 || pointInsideAnyWall(px, pz, 0.05)) { bestT = t; hitPos.set(px, py, pz); break; }
+    }
+    for (const z of currentZombies) {
+      if (z.state === 'DEAD') continue;
+      const sc = z.mesh.userData.scale || 1;
+      const toH = new THREE.Vector3(z.x, (z.state === 'DORMANT_SLUMPED' ? 0.88 : 1.56) * sc, z.z).sub(origin);
+      const projH = toH.dot(dir);
+      if (projH > 0.2 && projH < bestT && toH.distanceTo(dir.clone().multiplyScalar(projH)) < 0.27 * sc) { bestT = projH; bestZ = z; bestHead = true; hitPos.copy(origin).addScaledVector(dir, projH); continue; }
+      const toB = new THREE.Vector3(z.x, (z.state === 'DORMANT_SLUMPED' ? 0.45 : 0.96) * sc, z.z).sub(origin);
+      const projB = toB.dot(dir);
+      if (projB > 0.2 && projB < bestT && toB.distanceTo(dir.clone().multiplyScalar(projB)) < 0.42 * sc) { bestT = projB; bestZ = z; bestHead = false; hitPos.copy(origin).addScaledVector(dir, projB); }
+    }
+    return { zombie: bestZ, isHead: bestHead, hitPos, dist: bestT };
+  }
+
+  function fireWeapon() {
+    if (GAME.mode !== 'playing' || GAME.reloading || GAME.fireCooldown > 0) return;
+    const w = GAME.ammo[GAME.weapon];
+    if (w.mag <= 0) { audio.playEmptyClick(); GAME.fireCooldown = 0.24; showToast('EMPTY — PRESS RELOAD'); return; }
+    w.mag--; GAME.stats.shots++; GAME.aimHoldTimer = 1.4; GAME.aimBlend = Math.max(GAME.aimBlend, 0.88); GAME.recoil = GAME.weapon === 'shotgun' ? 0.24 : 0.095; GAME.muzzleFlashTimer = 0.065;
+    audio.playGunshot(GAME.weapon);
+    const pulse = document.getElementById('joy-right-pulse');
+    if (pulse) { pulse.classList.remove('active'); void pulse.offsetWidth; pulse.classList.add('active'); }
+    for (const z of currentZombies) {
+      if (z.state !== 'DEAD' && z.state !== 'ALERT_SHAMBLE' && Math.hypot(z.x - GAME.playerPos.x, z.z - GAME.playerPos.z) < 14) { z.state = 'ALERT_SHAMBLE'; audio.playZombieGroan(true); }
+    }
+    let anyHit = false, anyHead = false;
+    if (GAME.weapon === 'handgun') {
+      GAME.fireCooldown = 0.28; const { origin, dir } = getAimRay(GAME.aiming ? 0.006 : 0.03); const res = raycastShot(origin, dir, 26);
+      if (res.zombie) { anyHit = true; anyHead = res.isHead; applyZombieDamage(res.zombie, res.isHead ? 92 : 28, res.isHead, dir, 0.35); spawnBloodBurst(res.hitPos, res.isHead); }
+    } else {
+      GAME.fireCooldown = 0.88;
+      for (let i = 0; i < 7; i++) {
+        const { origin, dir } = getAimRay(GAME.aiming ? 0.065 : 0.11); const res = raycastShot(origin, dir, 15);
+        if (res.zombie) { anyHit = true; if (res.isHead) anyHead = true; applyZombieDamage(res.zombie, (res.isHead ? 34 : 18) * Math.max(0.45, 1 - res.dist / 16), res.isHead, dir, 0.72); spawnBloodBurst(res.hitPos, res.isHead); }
+      }
+    }
+    if (anyHit) {
+      GAME.stats.hits++; if (anyHead) GAME.stats.headshots++; GAME.hitmarkerTimer = 0.16;
+      const hm = document.getElementById('hitmarker'); hm.classList.toggle('headshot', anyHead); hm.style.opacity = '1';
+    }
+    updateHUD();
+  }
+
+  function applyZombieDamage(z, dmg, isHead, dir, knock) {
+    if (z.state === 'DEAD') return; z.hp -= dmg;
+    const pushed = resolveCircleAABB(z.x + dir.x * knock * 0.45, z.z + dir.z * knock * 0.45, 0.38); z.x = pushed.x; z.z = pushed.z;
+    if (z.hp <= 0) { z.state = 'DEAD'; GAME.stats.kills++; getFloorState(GAME.currentFloor).deadZombies.add(z.idx); audio.playZombieGroan(false); }
+    else { z.state = 'ALERT_SHAMBLE'; if (isHead || knock > 0.5) z.staggerTimer = 0.42; }
+  }
+  function startReload() {
+    if (GAME.mode !== 'playing' || GAME.reloading) return; const w = GAME.ammo[GAME.weapon];
+    if (w.mag >= w.maxMag || w.reserve <= 0) return;
+    GAME.reloading = true; GAME.reloadTimer = GAME.weapon === 'shotgun' ? 1.45 : 1.05; audio.playReload(); showToast('RELOADING...');
+  }
+  function switchWeapon(t) {
+    if (t === 'shotgun' && !GAME.hasShotgun) return; if (GAME.weapon === t) return;
+    GAME.weapon = t; GAME.reloading = false; handgunMesh.visible = (t === 'handgun'); shotgunMesh.visible = (t === 'shotgun'); if (ASSET_CACHE.heroWeaponSocket) { ASSET_CACHE.heroWeaponSocket.children.forEach(c => { if (c.userData && c.userData.wKey) c.visible = (c.userData.wKey === t); }); } updateHUD();
+  }
+
+  /* =========================================================================
+     INTERACTION, STAIRS & OVERLAYS
+  ========================================================================= */
+  function findNearestInteract() {
+    const px = GAME.playerPos.x, pz = GAME.playerPos.z; let best = null, bestD = 2.45;
+    if (Math.hypot(px - stairsDoorPos.x, pz - stairsDoorPos.z) < bestD) { bestD = Math.hypot(px - stairsDoorPos.x, pz - stairsDoorPos.z); best = { kind: 'stairs', label: 'USE WEST STAIRWELL' }; }
+    if (armoryDoorObj && !getFloorState(GAME.currentFloor).armoryOpen && Math.hypot(px - armoryDoorObj.x, pz - armoryDoorObj.z) < 2.65) {
+      best = { kind: 'armory_door', label: GAME.keys.armory_keycard ? 'UNLOCK ARMORY (KEYCARD)' : 'LOCKED — NEEDS ARMORY KEYCARD' };
+    }
+    if (currentNPC && Math.hypot(px - currentNPC.cfg.x, pz - currentNPC.cfg.z) < 2.65) { best = { kind: 'npc', label: `TALK TO ${currentNPC.cfg.name.toUpperCase()}` }; }
+    for (const p of currentPickups) {
+      if (Math.hypot(px - p.data.x, pz - p.data.z) < 2.25) {
+        const labels = { note: 'READ DOCUMENT', handgun_ammo: `TAKE 9MM AMMO (+${p.data.amount})`, shotgun_ammo: `TAKE SHOTGUN SHELLS (+${p.data.amount})`, shotgun: 'TAKE PUMP-ACTION SHOTGUN', medkit: 'TAKE FIRST-AID KIT (+45 HP)', master_keycard: 'TAKE MASTER KEYCARD' };
+        best = { kind: 'pickup', obj: p, label: labels[p.data.type] || 'PICK UP' };
+      }
+    }
+    return best;
+  }
+
+  function triggerInteract() {
+    if (GAME.mode !== 'playing' || !GAME.activeInteract) return;
+    const it = GAME.activeInteract;
+    if (it.kind === 'stairs') { if (document.pointerLockElement) document.exitPointerLock(); openStairsMenu(); }
+    else if (it.kind === 'armory_door') {
+      if (GAME.keys.armory_keycard) { audio.playDoor(); getFloorState(GAME.currentFloor).armoryOpen = true; armoryDoorObj.mesh.visible = false; currentColliders = currentColliders.filter(c => c !== armoryDoorObj.collider); armoryDoorObj = null; showToast('ARMORY UNLOCKED'); }
+      else { audio.playEmptyClick(); showToast('NEED ARMORY KEYCARD (CHECK FLOOR 3)'); }
+    } else if (it.kind === 'npc') {
+      const cfg = currentNPC.cfg;
+      if (cfg.isAbi) {
+        if (currentZombies.filter(z => z.state !== 'DEAD').length > 0) { showDialogue(cfg.name, ['Watch out—clear the atrium before we open the hatch!']); return; }
+        showDialogue(cfg.name, cfg.lines, () => triggerVictory());
+      } else {
+        const lines = currentNPC.talked && cfg.repeatLine ? [cfg.repeatLine] : cfg.lines; currentNPC.talked = true;
+        showDialogue(cfg.name, lines, () => {
+          if (cfg.gives === 'armory_keycard' && !GAME.keys.armory_keycard) { GAME.keys.armory_keycard = true; audio.playPickup(); showToast('OBTAINED: ARMORY KEYCARD'); updateHUD(); }
+        });
+      }
+    } else if (it.kind === 'pickup') {
+      const p = it.obj, d = p.data;
+      if (d.type === 'note') { GAME.collectedNotes.add(d.noteId); audio.playPaper(); openNoteReader(d.noteId); }
+      else if (d.type === 'handgun_ammo') { GAME.ammo.handgun.reserve += d.amount; audio.playPickup(); showToast(`+${d.amount} 9MM ROUNDS`); }
+      else if (d.type === 'shotgun_ammo') { GAME.ammo.shotgun.reserve += d.amount; audio.playPickup(); showToast(`+${d.amount} SHOTGUN SHELLS`); }
+      else if (d.type === 'shotgun') { GAME.hasShotgun = true; GAME.ammo.shotgun.mag = 6; GAME.ammo.shotgun.reserve += 4; switchWeapon('shotgun'); audio.playPumpRack(); showToast('OBTAINED: M870 SHOTGUN'); }
+      else if (d.type === 'medkit') { GAME.hp = Math.min(GAME.maxHp, GAME.hp + 45); audio.playPickup(); showToast('FIRST-AID APPLIED (+45 HP)'); }
+      else if (d.type === 'master_keycard') { GAME.keys.master_keycard = true; audio.playPickup(); showToast('OBTAINED: MASTER KEYCARD'); }
+      if (d.type !== 'note') { getFloorState(GAME.currentFloor).picked.add(p.idx); floorGroup.remove(p.mesh); currentPickups = currentPickups.filter(item => item !== p); }
+      updateHUD();
+    }
+  }
+
+  function openStairsMenu() {
+    GAME.mode = 'overlay'; const f = GAME.currentFloor, def = FLOOR_DEFS[f - 1];
+    document.getElementById('stairs-desc').textContent = `Currently on Floor ${f} — ${def.name}`;
+    const up = document.getElementById('btn-stairs-up'), dn = document.getElementById('btn-stairs-down');
+    if (f >= 10) { up.disabled = true; up.textContent = 'TOP FLOOR REACHED'; }
+    else if (f === 9 && !GAME.keys.master_keycard) { up.disabled = true; up.textContent = '▲ FLOOR 10 LOCKED (NEEDS MASTER KEYCARD)'; }
+    else { up.disabled = false; up.textContent = `▲ ASCEND TO FLOOR ${f + 1} — ${FLOOR_DEFS[f].name.toUpperCase()}`; }
+    if (f <= 1) { dn.disabled = true; dn.textContent = 'STREET DOORS CHAINED'; }
+    else { dn.disabled = false; dn.textContent = `▼ DESCEND TO FLOOR ${f - 1} — ${FLOOR_DEFS[f - 2].name.toUpperCase()}`; }
+    document.getElementById('stairs-overlay').classList.add('open');
+  }
+  function transitionToFloor(target) {
+    document.getElementById('stairs-overlay').classList.remove('open'); audio.playDoor();
+    const fade = document.getElementById('floor-fade');
+    document.getElementById('floor-fade-title').textContent = `FLOOR ${target}`;
+    document.getElementById('floor-fade-sub').textContent = FLOOR_DEFS[target - 1].name.toUpperCase();
+    fade.classList.add('active');
+    setTimeout(() => { loadFloor(target, -16.0, 0, -Math.PI / 2); setTimeout(() => { fade.classList.remove('active'); GAME.mode = 'playing'; }, 280); }, 360);
+  }
+  function openNoteReader(noteId) {
+    if (document.pointerLockElement) document.exitPointerLock(); const n = LORE_NOTES[noteId]; if (!n) return;
+    GAME.mode = 'overlay'; document.getElementById('note-reader-meta').textContent = n.meta;
+    document.getElementById('note-reader-title').textContent = n.title; document.getElementById('note-reader-body').textContent = n.body;
+    document.getElementById('note-overlay').classList.add('open');
+  }
+  function closeNoteReader() { document.getElementById('note-overlay').classList.remove('open'); GAME.mode = 'playing'; }
+  function openNotesLog() {
+    if (GAME.mode !== 'playing' && GAME.mode !== 'overlay') return;
+    if (document.pointerLockElement) document.exitPointerLock(); GAME.mode = 'overlay';
+    const list = document.getElementById('notes-list'), content = document.getElementById('note-log-content'); list.innerHTML = '';
+    const ids = Array.from(GAME.collectedNotes).sort((a, b) => a - b);
+    if (!ids.length) content.textContent = 'No documents collected yet. Explore the floors and press [E] / USE on glowing papers.';
+    else {
+      ids.forEach((id, idx) => {
+        const n = LORE_NOTES[id], btn = document.createElement('button');
+        btn.className = 'note-item-btn' + (idx === 0 ? ' active' : ''); btn.innerHTML = `<small>FLOOR ${n.floor}</small>${n.title}`;
+        btn.addEventListener('click', () => { list.querySelectorAll('.note-item-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); content.textContent = `${n.meta}\n${n.title}\n\n${n.body}`; audio.playPaper(); });
+        list.appendChild(btn);
+      });
+      const first = LORE_NOTES[ids[0]]; content.textContent = `${first.meta}\n${first.title}\n\n${first.body}`;
+    }
+    document.getElementById('notes-log-overlay').classList.add('open');
+  }
+  function closeNotesLog() { document.getElementById('notes-log-overlay').classList.remove('open'); GAME.mode = 'playing'; }
+  function showDialogue(speaker, lines, cb) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    GAME.mode = 'overlay'; GAME.dialogueQueue = lines.slice(); GAME.dialogueCallback = cb || null;
+    document.getElementById('dialogue-speaker').textContent = speaker;
+    document.getElementById('dialogue-text').textContent = GAME.dialogueQueue.shift();
+    document.getElementById('dialogue-overlay').classList.add('open');
+  }
+  function advanceDialogue() {
+    if (GAME.dialogueQueue.length) document.getElementById('dialogue-text').textContent = GAME.dialogueQueue.shift();
+    else { document.getElementById('dialogue-overlay').classList.remove('open'); GAME.mode = 'playing'; const cb = GAME.dialogueCallback; GAME.dialogueCallback = null; if (cb) cb(); }
+  }
+  function formatStats() {
+    const secs = Math.max(1, Math.floor((Date.now() - GAME.stats.startTime) / 1000)), m = Math.floor(secs / 60), s = secs % 60;
+    const acc = GAME.stats.shots > 0 ? Math.round((GAME.stats.hits / GAME.stats.shots) * 100) : 0;
+    return `<div class="stat-box"><label>Time</label><value>${m}:${s < 10 ? '0' : ''}${s}</value></div><div class="stat-box"><label>Neutralized</label><value>${GAME.stats.kills}</value></div><div class="stat-box"><label>Headshots / Acc</label><value>${GAME.stats.headshots} · ${acc}%</value></div><div class="stat-box"><label>Documents</label><value>${GAME.collectedNotes.size} / 10</value></div>`;
+  }
+  function triggerDeath() { if (GAME.mode === 'dead') return; GAME.mode = 'dead'; if (document.pointerLockElement) document.exitPointerLock(); document.getElementById('death-stats').innerHTML = formatStats(); document.getElementById('death-overlay').classList.add('open'); document.getElementById('reticle').style.display = 'none'; }
+  function triggerVictory() { GAME.mode = 'victory'; if (document.pointerLockElement) document.exitPointerLock(); document.getElementById('victory-stats').innerHTML = formatStats(); document.getElementById('victory-overlay').classList.add('open'); document.getElementById('reticle').style.display = 'none'; }
+
+  let toastTimer = null;
+  function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
+  function applyTouchUI() {
+    document.getElementById('touch-controls').classList.toggle('enabled', GAME.touchEnabled);
+    document.body.classList.toggle('touch-active', GAME.touchEnabled);
+    const btn = document.getElementById('btn-touch-toggle'); btn.textContent = `TOUCH: ${GAME.touchEnabled ? 'ON' : 'OFF'}`; btn.classList.toggle('active-toggle', GAME.touchEnabled);
+  }
+  function updateHUD() {
+    const def = FLOOR_DEFS[GAME.currentFloor - 1];
+    document.getElementById('hud-floor').textContent = `F${def.num} — ${def.name.toUpperCase()}`;
+    document.getElementById('hud-objective').textContent = def.objective;
+    document.getElementById('btn-notes').textContent = `[N] NOTES (${GAME.collectedNotes.size}/10)`;
+    const kc = document.getElementById('hud-keycards'); kc.innerHTML = '';
+    if (GAME.keys.armory_keycard) kc.innerHTML += '<span class="key-badge">Armory Keycard</span>';
+    if (GAME.keys.master_keycard) kc.innerHTML += '<span class="key-badge">Master Keycard</span>';
+    const bar = document.getElementById('hp-bar-fill'), stEl = document.getElementById('hp-status');
+    bar.style.width = `${Math.max(0, (GAME.hp / GAME.maxHp) * 100)}%`;
+    if (GAME.hp > 60) { bar.style.background = '#48b878'; stEl.textContent = 'FINE'; stEl.style.color = '#54c986'; }
+    else if (GAME.hp > 32) { bar.style.background = '#d9a441'; stEl.textContent = 'CAUTION'; stEl.style.color = '#e8b956'; }
+    else { bar.style.background = '#cf382e'; stEl.textContent = 'DANGER'; stEl.style.color = '#f05248'; }
+    const w = GAME.ammo[GAME.weapon];
+    document.getElementById('weapon-name').textContent = GAME.weapon === 'handgun' ? '9MM HANDGUN' : 'M870 SHOTGUN';
+    document.getElementById('ammo-display').innerHTML = `${w.mag} <span class="reserve">/ ${w.reserve}</span>`;
+    document.getElementById('hud-gear').textContent = `LIGHT: ${GAME.flashlightOn ? 'ON' : 'OFF'} · [1/2] SWAP · [R] RELOAD`;
+  }
+  function startNewGame() {
+    audio.init(); GAME.mode = 'playing'; GAME.hp = 100; GAME.weapon = 'handgun'; GAME.hasShotgun = false;
+    GAME.ammo = { handgun: { mag: 13, maxMag: 13, reserve: 0 }, shotgun: { mag: 0, maxMag: 6, reserve: 0 } };
+    GAME.keys = { armory_keycard: false, master_keycard: false }; GAME.flashlightOn = true; GAME.reloading = false;
+    GAME.collectedNotes.clear(); GAME.floorStates = {};
+    GAME.stats = { startTime: Date.now(), shots: 0, hits: 0, headshots: 0, kills: 0 };
+    handgunMesh.visible = true; shotgunMesh.visible = false;
+    document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open'));
+    document.getElementById('hud').style.display = 'block'; document.getElementById('reticle').style.display = 'block';
+    applyTouchUI(); loadFloor(1, -16.0, 0, -Math.PI / 2); showToast('FLOOR 1 — 13 ROUNDS. FIND ABI.');
+  }
+
+  /* =========================================================================
+     MULTI-TOUCH DUAL JOYSTICKS (Independent Touch IDs + Tap-to-Fire Right)
+  ========================================================================= */
+  const leftZone = document.getElementById('joy-left-zone'), leftKnob = document.getElementById('joy-left-knob');
+  const rightZone = document.getElementById('joy-right-zone'), rightKnob = document.getElementById('joy-right-knob');
+  let leftTouchId = null, leftCX = 0, leftCY = 0, rightTouchId = null, rightSX = 0, rightSY = 0, rightCX = 0, rightCY = 0, rightST = 0, rightMax = 0;
+  const JOY_R = 38;
+
+  leftZone.addEventListener('touchstart', (e) => {
+    e.preventDefault(); audio.init(); if (leftTouchId !== null) return;
+    const t = e.changedTouches[0]; leftTouchId = t.identifier;
+    const r = leftZone.getBoundingClientRect(); leftCX = r.left + r.width / 2; leftCY = r.top + r.height / 2;
+    moveLeft(t.clientX, t.clientY);
+  }, { passive: false });
+  leftZone.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === leftTouchId) { moveLeft(t.clientX, t.clientY); break; } }, { passive: false });
+  const endLeft = (e) => { for (const t of e.changedTouches) if (t.identifier === leftTouchId) { leftTouchId = null; GAME.touchMoveX = 0; GAME.touchMoveY = 0; leftKnob.style.transform = 'translate(0,0)'; break; } };
+  leftZone.addEventListener('touchend', endLeft); leftZone.addEventListener('touchcancel', endLeft);
+  function moveLeft(cx, cy) {
+    let dx = cx - leftCX, dy = cy - leftCY, d = Math.hypot(dx, dy); if (d > JOY_R) { dx = (dx / d) * JOY_R; dy = (dy / d) * JOY_R; }
+    leftKnob.style.transform = `translate(${dx}px,${dy}px)`; GAME.touchMoveX = dx / JOY_R; GAME.touchMoveY = -dy / JOY_R;
+  }
+
+  rightZone.addEventListener('touchstart', (e) => {
+    e.preventDefault(); audio.init(); if (rightTouchId !== null) return;
+    const t = e.changedTouches[0]; rightTouchId = t.identifier;
+    const r = rightZone.getBoundingClientRect(); rightCX = r.left + r.width / 2; rightCY = r.top + r.height / 2;
+    rightSX = t.clientX; rightSY = t.clientY; rightST = performance.now(); rightMax = 0; moveRight(t.clientX, t.clientY);
+  }, { passive: false });
+  rightZone.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === rightTouchId) { rightMax = Math.max(rightMax, Math.hypot(t.clientX - rightSX, t.clientY - rightSY)); moveRight(t.clientX, t.clientY); break; } }, { passive: false });
+  const endRight = (e) => {
+    for (const t of e.changedTouches) if (t.identifier === rightTouchId) {
+      if (performance.now() - rightST < 240 && rightMax < 12 && GAME.mode === 'playing') fireWeapon();
+      rightTouchId = null; GAME.touchAimX = 0; GAME.touchAimY = 0; rightKnob.style.transform = 'translate(0,0)'; break;
+    }
+  };
+  rightZone.addEventListener('touchend', endRight); rightZone.addEventListener('touchcancel', endRight);
+  function moveRight(cx, cy) {
+    let dx = cx - rightCX, dy = cy - rightCY, d = Math.hypot(dx, dy); if (d > JOY_R) { dx = (dx / d) * JOY_R; dy = (dy / d) * JOY_R; }
+    rightKnob.style.transform = `translate(${dx}px,${dy}px)`; GAME.touchAimX = dx / JOY_R; GAME.touchAimY = dy / JOY_R;
+  }
+
+  document.getElementById('pill-use').addEventListener('click', () => { audio.init(); triggerInteract(); });
+  document.getElementById('pill-reload').addEventListener('click', () => { audio.init(); startReload(); });
+  document.getElementById('pill-swap').addEventListener('click', () => { audio.init(); if (!GAME.hasShotgun) { showToast('SHOTGUN IS IN FLOOR 5 ARMORY'); return; } switchWeapon(GAME.weapon === 'handgun' ? 'shotgun' : 'handgun'); });
+  document.getElementById('pill-light').addEventListener('click', () => { audio.init(); GAME.flashlightOn = !GAME.flashlightOn; updateHUD(); });
+  document.getElementById('pill-aim').addEventListener('click', () => { GAME.aiming = !GAME.aiming; document.getElementById('pill-aim').style.borderColor = GAME.aiming ? '#ff4e42' : ''; });
+  document.getElementById('pill-notes').addEventListener('click', () => { audio.init(); openNotesLog(); });
+
+  /* =========================================================================
+     DESKTOP INPUT & BUTTONS
+  ========================================================================= */
+  function openAssetsModal() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    GAME.mode = 'overlay';
+    const el = document.getElementById('assets-status-list');
+    el.innerHTML = '';
+    const d = ASSET_CACHE.diagnostics || {};
+    const diag = document.createElement('div');
+    diag.style.cssText = 'font-size:10px; color:#b8afa2; padding:6px 8px; margin-bottom:6px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:3px;';
+    diag.innerHTML = `External: <b>${d.enabled ? 'ON' : 'OFF'}</b> | GLTF: <b>${d.gltfLoader ? 'OK' : 'MISSING'}</b> | DRACO: <b>${d.dracoLoader ? 'OK' : 'MISSING'}</b> | SkeletonUtils: <b>${d.skeletonUtils ? 'OK' : 'MISSING'}</b> | Protocol: <b>${d.protocol || '?'}</b>`
+      + (d.protocol === 'file:' ? '<br><span style="color:#ff8a75;">Note: Browsers block external fetches on file:// — host via Netlify / local HTTP server.</span>' : '')
+      + (d.lastError ? `<br><span style="color:#ff8a75;">Last error: ${d.lastError}</span>` : '');
+    el.appendChild(diag);
+    const statusColor = (st) => st.includes('PLACED') ? '#7be09b' : (st.startsWith('LOADED') ? '#e6c67e' : (st.includes('404') || st.includes('ERR') ? '#ff8a75' : '#b8afa2'));
+    Object.entries(ASSET_CONFIG.characters).forEach(([k, cfg]) => {
+      const m = ASSET_CACHE.meta[k];
+      const metaTxt = m ? ` • ${m.boneCount} bones • ${m.clipCount} clips` : '';
+      const st = ASSET_CACHE.status[k];
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; justify-content:space-between; gap:8px; padding:4px 8px; background:rgba(255,255,255,0.04); border-radius:3px;';
+      row.innerHTML = `<span>${cfg.url} <small style="color:#8c8578;">(${cfg.targetHeight}m${metaTxt})</small></span><span style="color:${statusColor(st)}; white-space:nowrap;">${st}</span>`;
+      el.appendChild(row);
+    });
+    Object.entries(ASSET_CONFIG.weapons).forEach(([k, cfg]) => {
+      const m = ASSET_CACHE.meta[k];
+      const metaTxt = m ? ` (${m.boneCount} bones)` : '';
+      const st = ASSET_CACHE.status[k];
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; justify-content:space-between; gap:8px; padding:4px 8px; background:rgba(255,255,255,0.04); border-radius:3px;';
+      row.innerHTML = `<span>${cfg.url}<small style="color:#8c8578;">${metaTxt}</small></span><span style="color:${statusColor(st)}; white-space:nowrap;">${st}</span>`;
+      el.appendChild(row);
+    });
+    const texHdr = document.createElement('div');
+    texHdr.style.cssText = 'font-size:10px; color:#9c9487; margin-top:8px; padding:2px 2px 0; text-transform:uppercase; letter-spacing:0.08em;';
+    texHdr.textContent = 'Shared PBR Textures (GPU-cached once)';
+    el.appendChild(texHdr);
+    Object.entries(ASSET_CONFIG.textures).forEach(([k]) => {
+      const st = ASSET_CACHE.texStatus[k];
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; justify-content:space-between; gap:8px; padding:4px 8px; background:rgba(255,255,255,0.04); border-radius:3px;';
+      row.innerHTML = `<span>assets/tex/${k}_color.jpg</span><span style="color:${statusColor(st)}; white-space:nowrap;">${st}</span>`;
+      el.appendChild(row);
+    });
+    document.getElementById('assets-overlay').classList.add('open');
+  }
+  document.getElementById('btn-assets').addEventListener('click', openAssetsModal);
+  document.getElementById('btn-close-assets').addEventListener('click', () => {
+    document.getElementById('assets-overlay').classList.remove('open');
+    GAME.mode = 'playing';
+  });
+  initOptionalAssetPreload();
+  document.getElementById('btn-play').addEventListener('click', startNewGame);
+  document.getElementById('btn-restart-death').addEventListener('click', startNewGame);
+  document.getElementById('btn-restart-win').addEventListener('click', startNewGame);
+  document.getElementById('btn-close-note').addEventListener('click', closeNoteReader);
+  document.getElementById('btn-close-log').addEventListener('click', closeNotesLog);
+  document.getElementById('btn-notes').addEventListener('click', openNotesLog);
+  document.getElementById('btn-dialogue-next').addEventListener('click', advanceDialogue);
+  document.getElementById('btn-touch-toggle').addEventListener('click', () => { GAME.touchEnabled = !GAME.touchEnabled; applyTouchUI(); });
+  document.getElementById('btn-mute').addEventListener('click', () => { audio.init(); audio.setMuted(!audio.muted); document.getElementById('btn-mute').textContent = `[M] AUDIO: ${audio.muted ? 'OFF' : 'ON'}`; });
+  document.getElementById('btn-stairs-up').addEventListener('click', () => transitionToFloor(GAME.currentFloor + 1));
+  document.getElementById('btn-stairs-down').addEventListener('click', () => transitionToFloor(GAME.currentFloor - 1));
+  document.getElementById('btn-stairs-cancel').addEventListener('click', () => { document.getElementById('stairs-overlay').classList.remove('open'); document.getElementById('assets-overlay').classList.remove('open'); GAME.mode = 'playing'; });
+
+  canvas.addEventListener('click', () => { audio.init(); if (GAME.mode === 'playing' && !GAME.touchEnabled && !document.pointerLockElement && canvas.requestPointerLock) { try { canvas.requestPointerLock(); } catch (e) {} } });
+  document.addEventListener('pointerlockchange', () => { GAME.pointerLocked = (document.pointerLockElement === canvas); document.getElementById('lock-hint').style.opacity = GAME.pointerLocked ? '0' : '1'; });
+  canvas.addEventListener('mousedown', (e) => {
+    if (GAME.mode !== 'playing') return; audio.init();
+    if (e.button === 0) { if (GAME.pointerLocked) fireWeapon(); else { GAME.dragging = true; GAME.lastMouseX = e.clientX; GAME.lastMouseY = e.clientY; fireWeapon(); } }
+    else if (e.button === 2) GAME.aiming = true;
+  });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) GAME.dragging = false; if (e.button === 2) GAME.aiming = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('mousemove', (e) => {
+    if (GAME.mode !== 'playing') return;
+    if (GAME.pointerLocked) { GAME.yaw -= e.movementX * 0.0024; GAME.pitch = Math.max(-0.62, Math.min(0.45, GAME.pitch - e.movementY * 0.002)); }
+    else if (GAME.dragging) { GAME.yaw -= (e.clientX - GAME.lastMouseX) * 0.005; GAME.pitch = Math.max(-0.62, Math.min(0.45, GAME.pitch - (e.clientY - GAME.lastMouseY) * 0.004)); GAME.lastMouseX = e.clientX; GAME.lastMouseY = e.clientY; }
+  });
+  window.addEventListener('wheel', () => { if (GAME.mode !== 'playing' || !GAME.hasShotgun) return; switchWeapon(GAME.weapon === 'handgun' ? 'shotgun' : 'handgun'); });
+  window.addEventListener('keydown', (e) => {
+    const code = e.code; if (['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault(); keysDown.add(code);
+    if (GAME.mode === 'overlay') {
+      if (code === 'Escape') { document.getElementById('note-overlay').classList.remove('open'); document.getElementById('notes-log-overlay').classList.remove('open'); document.getElementById('stairs-overlay').classList.remove('open'); GAME.mode = 'playing'; }
+      else if (code === 'KeyE' || code === 'Enter') { if (document.getElementById('dialogue-overlay').classList.contains('open')) advanceDialogue(); else if (document.getElementById('note-overlay').classList.contains('open')) closeNoteReader(); }
+      else if (code === 'KeyN' || code === 'Tab') { if (document.getElementById('notes-log-overlay').classList.contains('open')) closeNotesLog(); }
+      return;
+    }
+    if (GAME.mode !== 'playing') return;
+    if (code === 'KeyE') triggerInteract(); else if (code === 'KeyF') fireWeapon(); else if (code === 'KeyR') startReload();
+    else if (code === 'Digit1') switchWeapon('handgun'); else if (code === 'Digit2') switchWeapon('shotgun');
+    else if (code === 'KeyT' || code === 'KeyL') { GAME.flashlightOn = !GAME.flashlightOn; updateHUD(); }
+    else if (code === 'KeyN' || code === 'Tab') openNotesLog();
+    else if (code === 'KeyM') { audio.setMuted(!audio.muted); document.getElementById('btn-mute').textContent = `[M] AUDIO: ${audio.muted ? 'OFF' : 'ON'}`; }
+    else if (code === 'KeyZ' || code === 'ShiftLeft' || code === 'ShiftRight') GAME.aiming = true;
+  });
+  window.addEventListener('keyup', (e) => { keysDown.delete(e.code); if (e.code === 'KeyZ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') GAME.aiming = false; });
+
+  /* =========================================================================
+     MAIN LOOP
+  ========================================================================= */
+  let lastTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+
+    flickeringLights.forEach(fl => {
+      if (fl.pulse) fl.light.intensity = 0.35 + Math.max(0, Math.sin(now * 0.005)) * fl.base;
+      else { const n = Math.sin(now * 0.017 + fl.phase) * Math.sin(now * 0.043 + fl.phase); const drop = n > 0.86 ? 0.18 : 1.0; fl.light.intensity = fl.base * drop; if (fl.strip) fl.strip.visible = drop > 0.5; }
+    });
+
+    if (GAME.mode === 'title') {
+      const t = now * 0.00024;
+      camera.position.set(Math.sin(t) * 6.5 - 2, 1.9, Math.cos(t) * 4.5 + 1.5);
+      camera.lookAt(1, 1.1, -3); playerGroup.visible = false; laserLine.visible = false; laserDot.visible = false;
+      renderer.render(scene, camera); return;
+    }
+
+    playerGroup.visible = true; audio.tick(dt, GAME.hp); for (const m of ASSET_CACHE.heroMixers) m.update(dt); for (const m of ASSET_CACHE.floorMixers) m.update(dt);
+    if (GAME.mode === 'playing') {
+      if (keysDown.has('ArrowLeft')) GAME.yaw += 1.9 * dt;
+      if (keysDown.has('ArrowRight')) GAME.yaw -= 1.9 * dt;
+      if (Math.abs(GAME.touchAimX) > 0.1 || Math.abs(GAME.touchAimY) > 0.1) {
+        GAME.yaw -= GAME.touchAimX * (GAME.aiming ? 1.45 : 2.25) * dt;
+        GAME.pitch = Math.max(-0.62, Math.min(0.45, GAME.pitch - GAME.touchAimY * 1.15 * dt));
+      }
+      let fwd = 0, strafe = 0;
+      if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) fwd += 1;
+      if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) fwd -= 1;
+      if (keysDown.has('KeyD')) strafe += 1; if (keysDown.has('KeyA')) strafe -= 1;
+      if (Math.abs(GAME.touchMoveY) > 0.12) fwd += GAME.touchMoveY;
+      if (Math.abs(GAME.touchMoveX) > 0.12) strafe += GAME.touchMoveX;
+      const mag = Math.hypot(fwd, strafe);
+      if (mag > 0.01) {
+        const clamped = Math.min(1, mag); fwd /= mag; strafe /= mag;
+        const speed = (GAME.aiming ? 2.15 : 4.0) * clamped, sinY = Math.sin(GAME.yaw), cosY = Math.cos(GAME.yaw);
+        const res = resolveCircleAABB(GAME.playerPos.x + (-sinY * fwd + cosY * strafe) * speed * dt, GAME.playerPos.z + (-cosY * fwd - sinY * strafe) * speed * dt, 0.36);
+        GAME.playerPos.x = res.x; GAME.playerPos.z = res.z;
+        GAME.bobTime += dt * (GAME.aiming ? 6 : 10) * clamped; GAME.stepTimer -= dt;
+        if (GAME.stepTimer <= 0) { audio.playFootstep(); GAME.stepTimer = GAME.aiming ? 0.56 : 0.38; }
+      }
+      if (GAME.reloading) {
+        GAME.reloadTimer -= dt;
+        if (GAME.reloadTimer <= 0) { const w = GAME.ammo[GAME.weapon]; const load = Math.min(w.maxMag - w.mag, w.reserve); w.mag += load; w.reserve -= load; GAME.reloading = false; updateHUD(); }
+      }
+      if (GAME.fireCooldown > 0) GAME.fireCooldown -= dt;
+      GAME.recoil = Math.max(0, GAME.recoil - dt * 0.72);
+      muzzleLight.intensity = GAME.muzzleFlashTimer > 0 ? (GAME.muzzleFlashTimer -= dt, 8.0) : 0;
+      if (GAME.hitmarkerTimer > 0 && (GAME.hitmarkerTimer -= dt) <= 0) document.getElementById('hitmarker').style.opacity = '0';
+
+      const ret = document.getElementById('reticle');
+      ret.classList.toggle('aiming', GAME.aiming); ret.classList.toggle('spread', GAME.recoil > 0.04);
+
+      for (const z of currentZombies) {
+        if (z.state === 'DEAD') {
+          z.mesh.userData.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.mesh.userData.bodyPivot.rotation.x, -Math.PI / 2, dt * 8);
+          z.mesh.userData.bodyPivot.position.y = THREE.MathUtils.lerp(z.mesh.userData.bodyPivot.position.y, 0.14, dt * 8);
+          if (z.extWrapper) {
+            if (z.extAnim && z.extAnim.clips.die) z.extAnim.play('die', 0.12);
+            else {
+              z.extWrapper.rotation.x = THREE.MathUtils.lerp(z.extWrapper.rotation.x, -Math.PI / 2, dt * 6);
+              z.extWrapper.position.y = THREE.MathUtils.lerp(z.extWrapper.position.y, 0.16, dt * 6);
+            }
+          }
+          continue;
+        }
+        const dx = GAME.playerPos.x - z.x, dz = GAME.playerPos.z - z.z, dist = Math.hypot(dx, dz); z.animPhase += dt * 3.4;
+        if (z.state === 'DORMANT_SLUMPED') {
+          if (z.extWrapper && !z.extAnim) { z.extWrapper.rotation.x = 0.25; z.extWrapper.position.y = Math.sin(z.animPhase * 0.4) * 0.02; }
+          if (dist < 6.0 || (GAME.flashlightOn && dist < 8.5)) { z.state = 'ALERT_SHAMBLE'; audio.playZombieGroan(true); }
+          continue;
+        }
+        if (z.state === 'IDLE_LURK') {
+          z.mesh.rotation.y += Math.sin(z.animPhase * 0.35) * 0.004;
+          if (z.extWrapper && z.extAnim) z.extAnim.play('idle', 0.2);
+          else if (z.extWrapper) { z.extWrapper.rotation.z = Math.sin(z.animPhase * 0.5) * 0.04; z.extWrapper.rotation.x = 0.04; }
+          if (dist < 9.5) { z.state = 'ALERT_SHAMBLE'; audio.playZombieGroan(true); }
+          continue;
+        }
+        z.mesh.userData.bodyPivot.position.y = THREE.MathUtils.lerp(z.mesh.userData.bodyPivot.position.y, 0, dt * 5);
+        z.mesh.userData.bodyPivot.rotation.x = THREE.MathUtils.lerp(z.mesh.userData.bodyPivot.rotation.x, 0.14, dt * 5);
+        z.mesh.rotation.y = Math.atan2(dx, dz);
+        if ((z.groanTimer -= dt) <= 0 && dist < 12) { audio.playZombieGroan(false); z.groanTimer = 5 + Math.random() * 6; }
+        if (z.staggerTimer > 0) {
+          z.staggerTimer -= dt;
+          z.mesh.userData.bodyPivot.rotation.x = -0.35;
+          if (z.extWrapper) {
+            if (z.extAnim && z.extAnim.clips.hit) z.extAnim.play('hit', 0.08);
+            else z.extWrapper.rotation.x = -0.32;
+          }
+          continue;
+        }
+        if (dist > 1.25) {
+          const sp = z.boss ? 1.55 : 1.18, res = resolveCircleAABB(z.x + (dx / dist) * sp * dt, z.z + (dz / dist) * sp * dt, 0.38);
+          z.x = res.x; z.z = res.z; z.mesh.position.set(z.x, 0, z.z);
+          z.mesh.userData.bodyPivot.rotation.z = Math.sin(z.animPhase) * 0.1;
+          z.mesh.userData.armL.rotation.x = -0.22 + Math.sin(z.animPhase) * 0.16;
+          z.mesh.userData.armR.rotation.x = -0.22 - Math.sin(z.animPhase) * 0.16;
+          if (z.extWrapper) {
+            if (z.extAnim) z.extAnim.play('shamble', 0.18);
+            else {
+              z.extWrapper.rotation.x = 0.12 + Math.sin(z.animPhase * 2) * 0.05;
+              z.extWrapper.rotation.z = Math.sin(z.animPhase) * 0.09;
+              z.extWrapper.position.y = Math.abs(Math.sin(z.animPhase)) * 0.06;
+            }
+          }
+        } else if ((z.attackCd -= dt) <= 0) {
+          if (z.extWrapper && z.extAnim && z.extAnim.clips.attack) z.extAnim.play('attack', 0.08);
+          else if (z.extWrapper) z.extWrapper.rotation.x = 0.28;
+          GAME.hp = Math.max(0, GAME.hp - (z.boss ? 28 : 18)); GAME.damageFlash = 0.9; audio.playZombieGroan(true); z.attackCd = 1.25; updateHUD();
+          if (GAME.hp <= 0) triggerDeath();
+        }
+      }
+      if (currentNPC && currentNPC.extWrapper) {
+        const nt = now * 0.001;
+        if (currentNPC.extRig && !currentNPC.extAnim) {
+          poseHumanoidIdle(currentNPC.extRig, nt, 0, 0, 0, 0, 0, false);
+        } else if (!currentNPC.extAnim) {
+          // Static unrigged NPC (e.g. npc_devon.glb): subtle breathing + weight sway
+          currentNPC.extWrapper.scale.y = 1.0 + Math.sin(nt * 2.1) * 0.012;
+          currentNPC.extWrapper.rotation.z = Math.sin(nt * 0.85) * 0.025;
+        }
+      }
+      GAME.activeInteract = findNearestInteract();
+      const prompt = document.getElementById('interact-prompt');
+      if (GAME.activeInteract) { document.getElementById('interact-label').textContent = GAME.activeInteract.label; prompt.style.display = 'block'; } else prompt.style.display = 'none';
+    } else document.getElementById('interact-prompt').style.display = 'none';
+
+    GAME.damageFlash = Math.max(0, GAME.damageFlash - dt * 2.2); document.getElementById('damage-flash').style.opacity = GAME.damageFlash.toFixed(2);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.life -= dt; p.vy -= 9.5 * dt;
+      p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+      if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+    }
+
+    playerGroup.position.copy(GAME.playerPos); playerGroup.rotation.y = GAME.yaw;
+    const isMoving = keysDown.has('KeyW') || keysDown.has('KeyS') || keysDown.has('KeyA') || keysDown.has('KeyD') || Math.abs(GAME.touchMoveX) > 0.12 || Math.abs(GAME.touchMoveY) > 0.12;
+
+    // Smooth walk weight & aim blend (relaxed low-ready vs full shooting posture)
+    GAME.walkWeight = THREE.MathUtils.lerp(GAME.walkWeight, isMoving ? 1 : 0, dt * 8.5);
+    if (GAME.aimHoldTimer > 0) GAME.aimHoldTimer = Math.max(0, GAME.aimHoldTimer - dt);
+    const aimTarget = (GAME.aiming || GAME.aimHoldTimer > 0) ? 1 : 0;
+    const aimSpeed = aimTarget > GAME.aimBlend ? 11.5 : 4.2;
+    GAME.aimBlend = THREE.MathUtils.lerp(GAME.aimBlend, aimTarget, Math.min(1, dt * aimSpeed));
+
+    // Idle breathing (alive subtle rise/fall)
+    const breath = Math.sin(now * 0.0022);
+    const walkSin = Math.sin(GAME.bobTime);
+    const walkCos = Math.cos(GAME.bobTime);
+    torso.scale.y = 1.0 + breath * 0.018;
+    heroHead.position.y = 1.63 + breath * 0.008 + Math.abs(walkSin) * 0.014 * GAME.walkWeight;
+    shL.position.y = 1.37 + breath * 0.006;
+    shR.position.y = 1.37 + breath * 0.006;
+
+    // Subtle pelvis bob & torso forward lean/twist
+    const movingFwd = keysDown.has('KeyW') || keysDown.has('ArrowUp') || GAME.touchMoveY > 0.12;
+    torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x, (movingFwd ? -0.065 : 0) * GAME.walkWeight - GAME.recoil * 0.18, dt * 9);
+    torso.rotation.y = THREE.MathUtils.lerp(torso.rotation.y, walkSin * 0.06 * GAME.walkWeight * (1 - GAME.aimBlend), dt * 8);
+
+    // Articulated leg stride with hip swing + real knee flexion on lift
+    const hipSwingL = walkSin * 0.42 * GAME.walkWeight;
+    const hipSwingR = -hipSwingL;
+    const kneeL = Math.max(0, Math.sin(GAME.bobTime + 0.65)) * 0.56 * GAME.walkWeight;
+    const kneeR = Math.max(0, Math.sin(GAME.bobTime + Math.PI + 0.65)) * 0.56 * GAME.walkWeight;
+    legL.rotation.x = hipSwingL; legR.rotation.x = hipSwingR;
+    if (legL.userData.calfPivot) legL.userData.calfPivot.rotation.x = -kneeL;
+    if (legR.userData.calfPivot) legR.userData.calfPivot.rotation.x = -kneeR;
+
+    // Right arm: relaxed low-ready (-0.88 rad downward) -> smooth raise to aiming pitch
+    const isSG = (GAME.weapon === 'shotgun');
+    const lowReadyX = isSG ? -0.62 : -0.88;
+    const lowReadyY = isSG ? 0.24 : 0.14;
+    const lowReadyZ = isSG ? -0.08 : -0.06;
+    const targetArmX = THREE.MathUtils.lerp(lowReadyX + walkSin * 0.06 * GAME.walkWeight, GAME.pitch + GAME.recoil * (isSG ? 1.65 : 1.25), GAME.aimBlend);
+    const targetArmY = THREE.MathUtils.lerp(lowReadyY, isSG ? 0.06 : 0.0, GAME.aimBlend);
+    const targetArmZ = THREE.MathUtils.lerp(lowReadyZ, 0.0, GAME.aimBlend);
+    rightArmPivot.rotation.set(targetArmX, targetArmY, targetArmZ);
+    rightArmPivot.position.z = -0.03 + GAME.recoil * 0.22;
+
+    // Left arm: natural counter-swing when relaxed -> braces weapon when aiming/firing
+    const relaxedArmLX = -walkSin * 0.34 * GAME.walkWeight + breath * 0.025;
+    const braceArmLX = isSG ? (1.28 + GAME.pitch * 0.75) : (1.18 + GAME.pitch * 0.65);
+    const braceArmLZ = isSG ? -0.34 : -0.44;
+    armL.rotation.x = THREE.MathUtils.lerp(relaxedArmLX, braceArmLX, GAME.aimBlend);
+    armL.rotation.z = THREE.MathUtils.lerp(-0.04 + Math.abs(walkCos) * 0.03 * GAME.walkWeight, braceArmLZ, GAME.aimBlend);
+    if (ASSET_CACHE.heroRig && !ASSET_CACHE.heroAnim) {
+      poseHumanoidIdle(ASSET_CACHE.heroRig, now * 0.001, GAME.walkWeight, GAME.bobTime, GAME.aimBlend, GAME.pitch, GAME.recoil, true);
+    }
+
+    const sinY = Math.sin(GAME.yaw), cosY = Math.cos(GAME.yaw);
+    const rightOff = GAME.aiming ? 0.56 : 0.72, camDist = GAME.aiming ? 1.55 : 2.55, camHeight = GAME.aiming ? 1.58 : 1.68, bobY = Math.sin(GAME.bobTime * 2) * 0.02;
+    let actualDist = camDist;
+    for (let d = 0.4; d <= camDist; d += 0.16) {
+      if (pointInsideAnyWall(GAME.playerPos.x + cosY * rightOff + sinY * d, GAME.playerPos.z - sinY * rightOff + cosY * d, 0.25)) { actualDist = Math.max(0.45, d - 0.22); break; }
+    }
+    camera.position.set(GAME.playerPos.x + cosY * rightOff + sinY * actualDist, camHeight + bobY, GAME.playerPos.z - sinY * rightOff + cosY * actualDist);
+    const lookTarget = new THREE.Vector3(GAME.playerPos.x - sinY * 14, 1.52 + Math.tan(GAME.pitch) * 14, GAME.playerPos.z - cosY * 14);
+    camera.lookAt(lookTarget);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, GAME.aiming ? 46 : 62, dt * 10); camera.updateProjectionMatrix();
+
+    flashlight.visible = GAME.flashlightOn;
+    flashlight.position.copy(playerGroup.position).add(new THREE.Vector3(cosY * 0.28, 1.48, -sinY * 0.28));
+    flashTarget.position.copy(lookTarget);
+
+    if (GAME.mode === 'playing') {
+      const muzzlePos = new THREE.Vector3(0, 0.036, GAME.weapon === 'shotgun' ? -0.98 : -0.65).applyMatrix4(rightArmPivot.matrixWorld);
+      if (GAME.aimBlend > 0.32) {
+        const { origin, dir } = getAimRay(0), hit = raycastShot(origin, dir, 22);
+        laserLine.geometry.setFromPoints([muzzlePos, hit.hitPos]);
+        laserLine.material.opacity = 0.25 + GAME.aimBlend * 0.6;
+        laserLine.visible = true;
+        laserDot.position.copy(hit.hitPos);
+        laserDot.visible = true;
+      } else {
+        const barrelDir = new THREE.Vector3(0, 0, -1).applyQuaternion(rightArmPivot.getWorldQuaternion(new THREE.Quaternion())).normalize();
+        const safeEnd = muzzlePos.clone().addScaledVector(barrelDir, 3.2);
+        if (safeEnd.y < 0.04) safeEnd.y = 0.04;
+        laserLine.geometry.setFromPoints([muzzlePos, safeEnd]);
+        laserLine.material.opacity = 0.16;
+        laserLine.visible = true;
+        laserDot.visible = false;
+      }
+    } else { laserLine.visible = false; laserDot.visible = false; }
+
+    renderer.render(scene, camera);
+  }
+
+  loadFloor(1, -16.0, 0, -Math.PI / 2);
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
